@@ -10,6 +10,7 @@
 		"./client": "./src/client.ts",
 		"./cookies": "./src/cookies.ts",
 		"./env": "./src/env.ts",
+		"./inferops": "./src/inferops.ts",
 		"./key-route-guard": "./src/key-route-guard.ts",
 		"./mcp-crypto": "./src/mcp-crypto.ts",
 		"./mcp-config": "./src/mcp-config.ts",

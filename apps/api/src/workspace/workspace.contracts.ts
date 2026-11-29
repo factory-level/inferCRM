@@ -76,6 +76,7 @@ export const instanceIdentityOutput = z.object({
 		role: z.enum(WORKSPACE_ROLES).nullable(),
 		/** Whether the caller is the workspace's only member. */
 		onlyMember: z.boolean(),
+		managedMembers: z.boolean().optional(),
 		/** The calling API key's expiry, or null for a key with none or a call without a key. */
 		apiKeyExpiresAt: z.string().nullable(),
 	}),

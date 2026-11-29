@@ -1,4 +1,4 @@
-import { plainToInstance, Type } from "class-transformer";
+import { plainToInstance, Transform, Type } from "class-transformer";
 import {
 	IsEnum,
 	IsInt,
@@ -48,6 +48,23 @@ export class EnvironmentVariables {
 	@IsString()
 	@MinLength(1)
 	INFERLAB_ENVIRONMENT_ID?: string;
+
+	@Transform(({ value }) => (value === "" ? undefined : value))
+	@IsOptional()
+	@IsUrl({ require_tld: false, require_protocol: true })
+	INFEROPS_AUTH_ORIGIN?: string;
+
+	@Transform(({ value }) => (value === "" ? undefined : value))
+	@IsOptional()
+	@IsString()
+	@MinLength(1)
+	INFEROPS_SPACE_ID?: string;
+
+	@Transform(({ value }) => (value === "" ? undefined : value))
+	@IsOptional()
+	@IsString()
+	@MinLength(1)
+	CRM_AUTH_COOKIE_PREFIX?: string;
 
 	@IsString()
 	@MinLength(1, {

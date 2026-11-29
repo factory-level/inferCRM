@@ -33,8 +33,8 @@ describe("the audit gate's judgement", () => {
 	it("fails an empty report while the list names entries, locally and in CI", () => {
 		for (const ci of [false, true]) {
 			const verdict = judge(list, {}, 0, ci);
-			expect(verdict.problems.join()).toMatch(
-				/reported no advisories while the list names 51/,
+			expect(verdict.problems.join()).toContain(
+				`reported no advisories while the list names ${list.advisories.length}`,
 			);
 		}
 	});

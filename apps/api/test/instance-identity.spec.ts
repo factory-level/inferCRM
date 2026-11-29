@@ -101,6 +101,7 @@ describe("the instance's identity (FAC-263)", () => {
 			caller: {
 				role: "member",
 				onlyMember: true,
+				managedMembers: false,
 				apiKeyExpiresAt: expiresAt.toISOString(),
 			},
 		});
@@ -130,6 +131,7 @@ describe("the instance's identity (FAC-263)", () => {
 			expect(theirs.caller).toEqual({
 				role: "owner",
 				onlyMember: false,
+				managedMembers: false,
 				apiKeyExpiresAt: null,
 			});
 		} finally {
