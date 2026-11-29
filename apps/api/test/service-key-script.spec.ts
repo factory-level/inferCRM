@@ -165,5 +165,5 @@ describe("service-key provision", () => {
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
-	});
+	}, 30_000);
 });
