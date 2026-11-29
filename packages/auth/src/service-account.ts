@@ -3,6 +3,7 @@ import type { Db } from "@crm/db";
 import { workspaceSlug } from "@crm/db/workspace";
 import * as z from "zod";
 import { API_KEY_EXPIRATION, DAY_SECONDS } from "./api-keys";
+import { env } from "./env";
 import { DEFAULT_WORKSPACE_NAME, WORKSPACE_ID } from "./organization";
 
 /**
@@ -88,7 +89,16 @@ export async function provisionServiceAccount(
 				update: {},
 				select: { id: true },
 			});
-			const others = members.filter((m) => m.userId !== user.id);
+			const managed = env.inferops
+				? await tx.account.findMany({
+						where: { providerId: "inferops" },
+						select: { userId: true },
+					})
+				: [];
+			const managedIds = new Set(managed.map((a) => a.userId));
+			const others = members.filter(
+				(m) => m.userId !== user.id && !managedIds.has(m.userId),
+			);
 			if (others.length > 0) {
 				throw new ServiceAccountError(
 					`the workspace already has ${others.length} other member(s); a service account is provisioned only into an instance nobody else has joined`,
@@ -189,6 +199,7 @@ export interface ServiceStatus {
 	/** The service user's id: the user with that address, or the id provisioning would give it. */
 	userId: string;
 	members: number;
+	managedMembers: boolean;
 	serviceRole: string | null;
 	keys: { keyId: string; expiresAt: string | null; enabled: boolean }[];
 	/** Keys held by any other user: an instance a service account owns has none. */
@@ -220,8 +231,18 @@ export async function serviceAccountStatus(
 		}),
 		db.apikey.count({ where: { referenceId: { not: userId } } }),
 	]);
+	const managed = env.inferops
+		? await db.account.findMany({
+				where: { providerId: "inferops" },
+				select: { userId: true },
+			})
+		: [];
+	const managedIds = new Set(managed.map((a) => a.userId));
 	return {
 		userId,
+		managedMembers:
+			Boolean(env.inferops) &&
+			members.every((m) => m.userId === userId || managedIds.has(m.userId)),
 		members: members.length,
 		serviceRole: members.find((m) => m.userId === userId)?.role ?? null,
 		keys: keys.map((k) => ({

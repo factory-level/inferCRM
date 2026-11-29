@@ -1,5 +1,6 @@
 import { type auth } from "@crm/auth/auth";
 import { SESSION_COOKIE_NAME } from "@crm/auth/cookies";
+import { validateInferopsSession } from "@crm/auth/inferops";
 import {
 	BadRequestException,
 	Controller,
@@ -29,6 +30,14 @@ export class McpCallbackController {
 		@Query("iss") issuer: string | undefined,
 		@Res() response: Response,
 	) {
+		const admission = await validateInferopsSession(
+			session.session.id,
+			session.user.id,
+		);
+		if (admission && !admission.canManage)
+			throw new BadRequestException(
+				"This company account cannot manage CRM connections.",
+			);
 		if (!state || !code) {
 			throw new BadRequestException("The MCP callback is incomplete.");
 		}

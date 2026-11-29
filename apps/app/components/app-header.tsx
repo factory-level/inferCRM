@@ -22,6 +22,10 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
+import {
+	CustomerAppSwitcher,
+	type CustomerApps,
+} from "@/components/customer-app-switcher";
 import { EnrichmentQueue } from "@/components/enrichment-queue";
 import { useMobileNav } from "@/components/mobile-nav";
 import { signOutAndRedirect } from "@/lib/sign-out";
@@ -31,7 +35,13 @@ import { workspaceLabel } from "@/lib/workspace-label";
 
 type User = { name: string; email: string; image: string | null };
 
-export function AppHeader({ user }: { user: User }) {
+export function AppHeader({
+	user,
+	apps,
+}: {
+	user: User;
+	apps?: CustomerApps | null;
+}) {
 	const { setOpen: setMobileNavOpen } = useMobileNav();
 	const trpc = useTRPC();
 	const workspaceUrl = useWorkspaceUrl();
@@ -50,13 +60,17 @@ export function AppHeader({ user }: { user: User }) {
 				>
 					<Menu />
 				</Button>
-				<Link
-					href={workspaceUrl()}
-					aria-label="Homepage"
-					className="hidden size-8 items-center justify-center text-foreground md:flex"
-				>
-					<Logo className="size-5" />
-				</Link>
+				{apps ? (
+					<CustomerAppSwitcher apps={apps} />
+				) : (
+					<Link
+						href={workspaceUrl()}
+						aria-label="Homepage"
+						className="hidden size-8 items-center justify-center text-foreground md:flex"
+					>
+						<Logo className="size-5" />
+					</Link>
+				)}
 				<Separator orientation="vertical" className="mx-1 h-5 bg-transparent" />
 				<span className="min-w-0 truncate font-medium text-sm">{label}</span>
 			</div>

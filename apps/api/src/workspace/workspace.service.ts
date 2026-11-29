@@ -1,3 +1,4 @@
+import { env } from "@crm/auth/env";
 import {
 	canChangeRole,
 	canRenameWorkspace,
@@ -96,6 +97,17 @@ export class WorkspaceService {
 					})
 				: null,
 		]);
+		const callerUser = await this.db.user.findUnique({
+			where: { id: userId },
+			select: { email: true },
+		});
+		const managed = env.inferops
+			? await this.db.account.findMany({
+					where: { providerId: "inferops" },
+					select: { userId: true },
+				})
+			: [];
+		const managedIds = new Set(managed.map((a) => a.userId));
 		const own = members.find((m) => m.userId === userId);
 		return {
 			tenantId: this.tenantId,
@@ -103,6 +115,12 @@ export class WorkspaceService {
 			caller: {
 				role: own && isWorkspaceRole(own.role) ? own.role : null,
 				onlyMember: members.length === 1 && own !== undefined,
+				managedMembers:
+					Boolean(env.inferops) &&
+					callerUser?.email === "inferops@service.localhost" &&
+					key !== null &&
+					own?.role === "member" &&
+					members.every((m) => m.userId === userId || managedIds.has(m.userId)),
 				apiKeyExpiresAt: key?.expiresAt?.toISOString() ?? null,
 			},
 		};
@@ -132,7 +150,7 @@ export class WorkspaceService {
 			onboarded: isOnboarded(row.metadata),
 			viewerRole: role,
 			canRename: canRenameWorkspace(role),
-			canChangeRoles: canChangeRole(role),
+			canChangeRoles: !env.inferops && canChangeRole(role),
 		};
 	}
 
