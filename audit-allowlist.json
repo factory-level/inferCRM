@@ -40,18 +40,6 @@
 			"reason": "The auth library the API runs (api, @crm/auth); its SSO plugin is always mounted. The one an API-only instance depends on most: tracked for upgrade to 1.7.7 or later, recommended first."
 		},
 		{
-			"id": "GHSA-27r3-jxmh-p828",
-			"advisory": 1243074,
-			"package": "body-parser",
-			"vulnerable": ">=2.0.0 <2.4.0",
-			"severity": "high",
-			"title": "body-parser vulnerable to Denial of Service via trailing bytes after a compressed request body",
-			"kind": "runtime",
-			"runtimeIn": ["agent", "api"],
-			"inInferOpsInstance": true,
-			"reason": "The API's HTTP stack (express under @nestjs/platform-express and @thallesp/nestjs-better-auth), and the agent's MCP server. Tracked for upgrade with express."
-		},
-		{
 			"id": "GHSA-q7qp-rjg7-q26m",
 			"advisory": 1243083,
 			"package": "multer",
