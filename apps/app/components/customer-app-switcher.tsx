@@ -1,5 +1,6 @@
 "use client";
 
+import Apps from "@carbon/icons-react/es/Apps";
 import { Button } from "@crm/ui/components/button";
 import {
 	Dialog,
@@ -9,6 +10,11 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "@crm/ui/components/dialog";
+import {
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from "@crm/ui/components/tooltip";
 import Image from "next/image";
 import { useSyncExternalStore } from "react";
 
@@ -51,23 +57,17 @@ export function CustomerAppSwitcher({ apps }: { apps: CustomerApps }) {
 	].filter((app) => app.href);
 	return (
 		<Dialog>
-			<DialogTrigger asChild>
-				<Button
-					variant="ghost"
-					disabled={!hydrated}
-					aria-label="inferlab — switch apps"
-				>
-					<Image
-						unoptimized
-						src="/inferlab-animated.svg"
-						width={28}
-						height={28}
-						alt=""
-						className="rounded-md"
-					/>
-					<span>inferlab</span>
-				</Button>
-			</DialogTrigger>
+			<Tooltip>
+				<TooltipTrigger asChild>
+					<DialogTrigger asChild>
+						<Button variant="ghost" disabled={!hydrated} aria-label="Apps">
+							<Apps />
+							<span className="hidden md:inline">Apps</span>
+						</Button>
+					</DialogTrigger>
+				</TooltipTrigger>
+				<TooltipContent>Apps</TooltipContent>
+			</Tooltip>
 			<DialogContent className="sm:max-w-[440px]">
 				<DialogHeader className="flex-row items-center gap-3 text-left">
 					<Image

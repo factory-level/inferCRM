@@ -60,17 +60,14 @@ export function AppHeader({
 				>
 					<Menu />
 				</Button>
-				{apps ? (
-					<CustomerAppSwitcher apps={apps} />
-				) : (
-					<Link
-						href={workspaceUrl()}
-						aria-label="Homepage"
-						className="hidden size-8 items-center justify-center text-foreground md:flex"
-					>
-						<Logo className="size-5" />
-					</Link>
-				)}
+				<Link
+					href={workspaceUrl()}
+					aria-label="Home"
+					className="flex size-8 shrink-0 items-center justify-center text-foreground"
+				>
+					<Logo className="size-5" />
+				</Link>
+				{apps ? <CustomerAppSwitcher apps={apps} /> : null}
 				<Separator orientation="vertical" className="mx-1 h-5 bg-transparent" />
 				<span className="min-w-0 truncate font-medium text-sm">{label}</span>
 			</div>
