@@ -1,3 +1,4 @@
+import { inferopsCompanyApps } from "@crm/auth/inferops";
 import { notFound, unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -5,6 +6,7 @@ import { AccountMenu, AccountMenuFallback } from "@/components/account-menu";
 import { QuickSwitcher } from "@/components/crm/quick-switcher";
 import { RecordSheetHost } from "@/components/crm/record-sheet/record-sheet-host";
 import { RecordStackBoundary } from "@/components/crm/record-sheet/record-stack";
+import { CustomerAppSwitcher } from "@/components/customer-app-switcher";
 import { EnrichmentQueue } from "@/components/enrichment-queue";
 import { MobileNavProvider } from "@/components/mobile-nav";
 import { WorkspaceNav, WorkspaceNavFallback } from "@/components/workspace-nav";
@@ -12,6 +14,8 @@ import { WorkspaceShell } from "@/components/workspace-shell";
 import { requireMailboxAccess } from "@/lib/session";
 import { HydrateClient } from "@/lib/trpc/hydrate";
 import { getServerQueryClient, getServerTrpc } from "@/lib/trpc/server";
+
+export const instant = false;
 
 export default function AppLayout({
 	children,
@@ -69,16 +73,18 @@ async function WorkspaceAccount({
 	params,
 }: Pick<LayoutProps<"/[slug]">, "params">) {
 	await connection();
-	const [{ user }, { slug }, workspace] = await Promise.all([
+	const [{ user, session }, { slug }, workspace] = await Promise.all([
 		requireMailboxAccess(),
 		params,
 		loadWorkspace(),
 	]);
 
 	if (workspace && workspace.slug !== slug) notFound();
+	const apps = await inferopsCompanyApps(session.id, user.id).catch(() => null);
 
 	return (
 		<HydrateClient>
+			{apps ? <CustomerAppSwitcher apps={apps} /> : null}
 			<EnrichmentQueue />
 			<AccountMenu
 				user={{

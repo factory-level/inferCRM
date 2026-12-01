@@ -44,6 +44,9 @@ export async function proxy(request: NextRequest) {
 		readResearchGate(request),
 	]);
 
+	if (workspace.gate === "unauthenticated" || research === "unauthenticated")
+		return sendTo(SIGN_IN_PATH, request);
+
 	if (workspace.gate === "required") return sendTo(ONBOARDING_PATH, request);
 	if (research === "required") return sendTo(RESEARCH_PATH, request);
 

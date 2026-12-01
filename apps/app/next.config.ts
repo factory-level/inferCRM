@@ -18,6 +18,11 @@ const allowedDevOrigins = (process.env.APP_URL ?? "")
 		}
 	});
 
+const instance = process.env.CRM_DEV_INSTANCE;
+if (instance && !/^[a-z][a-z0-9_]{0,63}$/.test(instance)) {
+	throw new Error("CRM_DEV_INSTANCE must be a local instance identifier");
+}
+
 const nextConfig: NextConfig = {
 	allowedDevOrigins,
 
@@ -38,5 +43,9 @@ const nextConfig: NextConfig = {
 	cacheComponents: true,
 	partialPrefetching: true,
 };
+
+if (process.env.NODE_ENV === "development" && instance) {
+	nextConfig.distDir = `.next/instances/${instance}`;
+}
 
 export default nextConfig;

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Injectable, Logger, type NestMiddleware } from "@nestjs/common";
 import type { NextFunction, Request, Response } from "express";
 import { type RequestContext, runInRequestContext } from "./request-context";
+import { requestPath } from "./request-path";
 
 const REQUEST_ID_HEADER = "x-request-id";
 
@@ -18,7 +19,7 @@ export class RequestLoggerMiddleware implements NestMiddleware {
 		const context: RequestContext = {
 			requestId,
 			method: request.method,
-			path: request.originalUrl,
+			path: requestPath(request.originalUrl),
 		};
 		const startedAt = process.hrtime.bigint();
 

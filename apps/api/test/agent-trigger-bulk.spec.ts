@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { Db, Prisma } from "@crm/db";
 import { AgentTriggerService } from "../src/agent/agent-trigger.service";
+import { withInferopsAuthority } from "../src/auth/inferops-authority";
 
 function service() {
 	const writes: Prisma.AgentTaskCreateManyInput[][] = [];
@@ -23,6 +24,19 @@ function service() {
 }
 
 describe("bulk agent task queues", () => {
+	it("does not queue new-record agent fields under central authority", async () => {
+		const { trigger, writes } = service();
+		const result = await withInferopsAuthority(() =>
+			trigger.fieldBackfillNewRecords(
+				"COMPANY",
+				["summary"],
+				["company-central"],
+				"New record",
+			),
+		);
+		expect(result).toEqual({ queued: 0 });
+		expect(writes).toHaveLength(0);
+	});
 	it("writes CRM events in one batch", async () => {
 		const { trigger, writes } = service();
 

@@ -9,7 +9,9 @@ export const LOCAL_DEV = {
 
 export function isLocalDev(): boolean {
 	return (
-		process.env.CRM_LOCAL_DEV === "1" && process.env.NODE_ENV !== "production"
+		process.env.CRM_LOCAL_DEV === "1" &&
+		process.env.NODE_ENV !== "production" &&
+		!process.env.INFEROPS_AUTH_ORIGIN
 	);
 }
 

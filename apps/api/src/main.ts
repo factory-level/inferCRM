@@ -7,7 +7,7 @@ const ANY_HOST = "0.0.0.0";
 function localDevHost(): string {
 	const localDev =
 		process.env.CRM_LOCAL_DEV === "1" && process.env.NODE_ENV !== "production";
-	return localDev ? LOOPBACK_HOST : ANY_HOST;
+	return localDev ? LOOPBACK_HOST : process.env.HOST || ANY_HOST;
 }
 
 async function bootstrap() {
@@ -21,6 +21,7 @@ async function bootstrap() {
 	new Logger("Bootstrap").log({
 		message: `API listening on http://${host}:${port}`,
 		port: Number(port),
+		host,
 		environment: process.env.NODE_ENV ?? "development",
 	});
 }

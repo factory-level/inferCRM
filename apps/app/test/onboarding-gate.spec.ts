@@ -133,7 +133,7 @@ describe("readWorkspaceGate", () => {
 	});
 
 	it("is unknown rather than required when the API cannot be read", async () => {
-		answerWith({ error: { message: "UNAUTHORIZED" } }, 401);
+		answerWith({ error: { message: "UNAVAILABLE" } }, 503);
 		expect(await gateOf("/")).toBe("unknown");
 
 		stub(async () => {
@@ -201,6 +201,19 @@ describe("CRM_LOCAL_DEV", () => {
 });
 
 describe("proxy", () => {
+	it("returns stale sessions to sign-in instead of the landing page", async () => {
+		answerWith({ error: { message: "UNAUTHORIZED" } }, 401);
+		expect(await gateOf("/")).toBe("unauthenticated");
+		expect(redirectedTo(await proxy(request("/", [SESSION_COOKIE])))).toBe(
+			"/sign-in",
+		);
+		expect(
+			redirectedTo(
+				await proxy(request(`/${SLUG}/companies`, [SESSION_COOKIE])),
+			),
+		).toBe("/sign-in");
+	});
+
 	it("shows a stranger the landing page and nothing behind it", async () => {
 		marketing("true");
 

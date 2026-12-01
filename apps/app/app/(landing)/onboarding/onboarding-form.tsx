@@ -21,9 +21,12 @@ import { useRouter } from "next/navigation";
 import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useTRPC } from "@/lib/trpc/client";
+import { useHydrated } from "@/lib/use-hydrated";
+import { workspaceUrl } from "@/lib/workspace-url";
 
 export function OnboardingForm({ placeholder }: { placeholder: string }) {
 	const trpc = useTRPC();
+	const hydrated = useHydrated();
 	const router = useRouter();
 
 	const nameId = useId();
@@ -35,9 +38,8 @@ export function OnboardingForm({ placeholder }: { placeholder: string }) {
 
 	const save = useMutation(
 		trpc.workspace.update.mutationOptions({
-			onSuccess: () => {
-				router.refresh();
-				router.replace("/onboarding/research");
+			onSuccess: (workspace) => {
+				router.replace(workspaceUrl(workspace.slug));
 			},
 			onError: (error) => toast.error(error.message),
 		}),
@@ -64,6 +66,7 @@ export function OnboardingForm({ placeholder }: { placeholder: string }) {
 					<AuthInput
 						id={nameId}
 						name="name"
+						disabled={!hydrated}
 						value={name}
 						onChange={(event) => {
 							const next = event.target.value;
@@ -86,6 +89,7 @@ export function OnboardingForm({ placeholder }: { placeholder: string }) {
 						<AuthInputGroupInput
 							id={slugId}
 							name="slug"
+							disabled={!hydrated}
 							value={slug}
 							onChange={(event) => {
 								slugEdited.current = true;
@@ -116,6 +120,7 @@ export function OnboardingForm({ placeholder }: { placeholder: string }) {
 						<AuthInputGroupInput
 							id={websiteId}
 							name="website"
+							disabled={!hydrated}
 							placeholder="acme.com"
 							autoComplete="off"
 							autoCapitalize="off"
@@ -131,7 +136,7 @@ export function OnboardingForm({ placeholder }: { placeholder: string }) {
 				</AuthField>
 			</AuthFieldGroup>
 
-			<AuthButton type="submit" disabled={save.isPending}>
+			<AuthButton type="submit" disabled={!hydrated || save.isPending}>
 				{save.isPending ? <LogoSpinner data-icon="inline-start" /> : null}
 				Continue
 			</AuthButton>

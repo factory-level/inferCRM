@@ -56,7 +56,37 @@ const appUrls = (optional("APP_URL") ?? DEFAULT_APP_URL)
 
 const appUrl = appUrls[0] ?? DEFAULT_APP_URL;
 
+const inferopsOrigin = optional("INFEROPS_AUTH_ORIGIN");
+const inferops = inferopsOrigin
+	? (() => {
+			const issuer = new URL(inferopsOrigin);
+			if (
+				issuer.origin !== inferopsOrigin ||
+				issuer.username ||
+				issuer.password ||
+				(issuer.protocol !== "https:" &&
+					!(
+						issuer.protocol === "http:" &&
+						["localhost", "127.0.0.1", "[::1]"].includes(issuer.hostname)
+					))
+			)
+				throw new Error(
+					"INFEROPS_AUTH_ORIGIN must be a trusted HTTPS or loopback origin",
+				);
+			const tenantId = optional("INFERLAB_TENANT_ID");
+			const spaceId = optional("INFEROPS_SPACE_ID");
+			const encryptionKey = optional("BETTER_AUTH_SECRET");
+			if (!tenantId || !spaceId || !encryptionKey || encryptionKey.length < 32)
+				throw new Error(
+					"InferOps sign-in requires tenant, Space, and encryption secret",
+				);
+			return { issuer: issuer.origin, tenantId, spaceId, encryptionKey };
+		})()
+	: undefined;
+
 export const env = {
+	inferops,
+	cookiePrefix: optional("CRM_AUTH_COOKIE_PREFIX") ?? "crm",
 	apiUrl,
 	appUrl,
 	google: googleCredentials(),

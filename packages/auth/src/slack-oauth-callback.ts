@@ -4,6 +4,15 @@ import { createAuthEndpoint } from "better-auth/api";
 export const slackOAuthCallback = {
 	id: "slack-oauth-callback",
 	endpoints: {
+		legacyInferopsCallback: createAuthEndpoint(
+			"/oauth2/callback/inferops",
+			{ method: "GET", requireRequest: true },
+			async (ctx) => {
+				const target = new URL(`${ctx.context.baseURL}/callback/inferops`);
+				target.search = new URL(ctx.request.url).search;
+				throw ctx.redirect(target.toString());
+			},
+		),
 		legacySlackCallback: createAuthEndpoint(
 			"/oauth2/callback/slack",
 			{ method: "GET", requireRequest: true },

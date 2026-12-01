@@ -181,6 +181,27 @@ describe("retireExhausted", () => {
 		expect(await retireExhausted()).toHaveLength(0);
 	});
 
+	it("keeps concurrent retirement batches bounded and disjoint", async () => {
+		const mine = await Promise.all(Array.from({ length: 5 }, () => queue()));
+		await db.agentTask.updateMany({
+			where: { id: { in: mine.map((task) => task.id) } },
+			data: { attempts: MAX_ATTEMPTS },
+		});
+
+		const batches = await Promise.all([retireExhausted(2), retireExhausted(2)]);
+		for (const batch of batches) expect(batch).toHaveLength(2);
+		const retiredIds = batches.flatMap((batch) => batch.map((task) => task.id));
+		expect(new Set(retiredIds).size).toBe(4);
+		expect(retiredIds.every((id) => mine.some((task) => task.id === id))).toBe(
+			true,
+		);
+		expect(
+			await db.agentTask.count({
+				where: { id: { in: mine.map((task) => task.id) }, finishedAt: null },
+			}),
+		).toBe(1);
+	});
+
 	it("retires no more rows than the limit allows", async () => {
 		const mine: string[] = [];
 		for (let row = 0; row < 3; row++) mine.push((await queue()).id);

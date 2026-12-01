@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { db } from "@crm/db";
 import { AgentTriggerService } from "../src/agent/agent-trigger.service";
+import { withInferopsAuthority } from "../src/auth/inferops-authority";
+import { FaviconService } from "../src/companies/favicon.service";
 import { ActivityStampService } from "../src/crm/activity-stamp.service";
 import { ConversionService } from "../src/currency/conversion.service";
 import { DealsService } from "../src/deals/deals.service";
@@ -254,4 +256,56 @@ describe("CRM agent events", () => {
 			}),
 		).toBe(2);
 	});
+});
+
+it("central record authority writes records without queuing autonomous work or fetching favicons", async () => {
+	const before = await db.agentTask.count();
+	await withInferopsAuthority(async () => {
+		await service.withCrmEvents(async (tx, emit) => {
+			await tx.company.update({
+				where: { id: persistedCompanyId },
+				data: { description: "Central record edit" },
+			});
+			await emit({
+				type: "company.created",
+				record: { kind: "company", id: persistedCompanyId },
+				occurredAt: new Date(),
+				data: { name: "Central record edit" },
+			});
+		});
+		await service.companyCreated(persistedCompanyId);
+		expect(
+			await service.backfill({
+				kind: "company-profile",
+				reason: "Central settings change",
+				companyIds: [persistedCompanyId],
+			}),
+		).toEqual({ queued: 0, alreadyQueued: 0 });
+		expect(await service.contactCreated(contactId, "Central record edit")).toBe(
+			false,
+		);
+		expect(
+			await service.fieldBackfillRecords(
+				"COMPANY",
+				["synthetic"],
+				[persistedCompanyId],
+				"Central record edit",
+			),
+		).toEqual({ queued: 0, merged: 0 });
+		await expect(
+			service.contactCreated(contactId, "Explicit unsupported research", true),
+		).rejects.toThrow("does not permit native agent execution");
+		expect(
+			await new FaviconService(db).backfill(
+				persistedCompanyId,
+				"never-fetch.example.test",
+			),
+		).toBe(false);
+		expect(service.canReachAgent()).toBe(false);
+	});
+	expect(
+		(await db.company.findUniqueOrThrow({ where: { id: persistedCompanyId } }))
+			.description,
+	).toBe("Central record edit");
+	expect(await db.agentTask.count()).toBe(before);
 });

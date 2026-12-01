@@ -7,6 +7,7 @@ const LOGIN_URL = "http://127.0.0.1:3000/api/dev/login";
 const saved = {
 	NODE_ENV: process.env.NODE_ENV,
 	CRM_LOCAL_DEV: process.env.CRM_LOCAL_DEV,
+	INFEROPS_AUTH_ORIGIN: process.env.INFEROPS_AUTH_ORIGIN,
 };
 
 afterEach(() => {
@@ -32,6 +33,12 @@ function login(origin: string | null) {
 }
 
 describe("local dev login", () => {
+	it("does not mint standalone sessions in a centrally configured instance", async () => {
+		mode("development", "1");
+		process.env.INFEROPS_AUTH_ORIGIN = "http://127.0.0.1:37780";
+		expect(isLocalDev()).toBe(false);
+		expect((await login("http://127.0.0.1:3000")).status).toBe(404);
+	});
 	it("does not exist in production, whatever the flag says", async () => {
 		mode("production", "1");
 

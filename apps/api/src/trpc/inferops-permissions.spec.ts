@@ -1,0 +1,151 @@
+import { describe, expect, test } from "bun:test";
+import {
+	type InferopsCrmDecisions,
+	inferopsCrmPermissions,
+} from "@crm/auth/inferops-permissions";
+import { canUseInferopsProcedure } from "./inferops-permissions";
+
+const decisions = (
+	allow: (permission: string) => boolean,
+): InferopsCrmDecisions =>
+	Object.fromEntries(
+		inferopsCrmPermissions.map((p) => [p, allow(p)]),
+	) as InferopsCrmDecisions;
+const all = decisions(() => true);
+const reads = decisions((p) => p.endsWith(":read"));
+
+describe("central CRM operation grants", () => {
+	test.each(["owner", "admin", "member", "viewer"])(
+		"%s can read permitted relationships",
+		(role) => {
+			for (const path of [
+				"companies.list",
+				"contacts.byId",
+				"deals.byId",
+				"search.quick",
+				"dashboard.summary",
+				"workspace.identity",
+			])
+				expect(canUseInferopsProcedure(role, path, "query", reads)).toBe(true);
+		},
+	);
+	test("nested records and counts require every disclosed relationship grant", () => {
+		for (const denied of [
+			"crm-company:read",
+			"crm-contact:read",
+			"crm-deal:read",
+		])
+			for (const path of [
+				"companies.list",
+				"contacts.byId",
+				"deals.byId",
+				"search.quick",
+				"dashboard.summary",
+			])
+				expect(
+					canUseInferopsProcedure(
+						"owner",
+						path,
+						"query",
+						decisions((p) => p !== denied),
+					),
+				).toBe(false);
+	});
+	test.each([
+		["companies.create", "crm-company:create"],
+		["contacts.update", "crm-contact:update"],
+		["companies.restore", "crm-company:update"],
+		["deals.bulkArchive", "crm-deal:archive"],
+		["deals.attachContact", "crm-deal:update"],
+		["contacts.bulkSetCompany", "crm-contact:update"],
+	])("%s intersects the exact central write decision", (path, permission) => {
+		expect(canUseInferopsProcedure("owner", path, "mutation", all)).toBe(true);
+		expect(
+			canUseInferopsProcedure(
+				"admin",
+				path,
+				"mutation",
+				decisions((p) => p !== permission),
+			),
+		).toBe(false);
+		expect(canUseInferopsProcedure("member", path, "mutation", reads)).toBe(
+			false,
+		);
+		expect(canUseInferopsProcedure("viewer", path, "mutation", all)).toBe(
+			false,
+		);
+	});
+	test.each([
+		"apiKeys.list",
+		"sso.settings",
+		"workspace.setMemberRole",
+		"agents.runNow",
+		"companies.enrich",
+		"activities.create",
+		"conversations.answerBuilderApproval",
+		"companies.purge",
+		"newFeature.read",
+	])("unmapped %s stays unavailable even to an owner", (path) => {
+		for (const type of ["query", "mutation"])
+			expect(canUseInferopsProcedure("owner", path, type, all)).toBe(false);
+	});
+	test("unknown roles, operation types and absent decisions fail closed", () => {
+		expect(
+			canUseInferopsProcedure("unknown", "companies.list", "query", all),
+		).toBe(false);
+		expect(
+			canUseInferopsProcedure("owner", "companies.list", "subscription", all),
+		).toBe(false);
+		expect(
+			canUseInferopsProcedure(
+				"owner",
+				"companies.list",
+				"query",
+				{} as InferopsCrmDecisions,
+			),
+		).toBe(false);
+	});
+});
+
+test("implicit company creation cannot bypass a contact-only create grant", () => {
+	expect(
+		canUseInferopsProcedure(
+			"owner",
+			"contacts.create",
+			"mutation",
+			decisions((p) => p !== "crm-company:create"),
+		),
+	).toBe(false);
+	expect(
+		canUseInferopsProcedure("owner", "contacts.create", "mutation", all),
+	).toBe(true);
+});
+
+test("instance management and owner selectors require their declared central grants", () => {
+	for (const path of [
+		"workspace.update",
+		"mcp.start",
+		"settings.setResearchKey",
+	]) {
+		expect(canUseInferopsProcedure("owner", path, "mutation", all)).toBe(true);
+		expect(
+			canUseInferopsProcedure(
+				"admin",
+				path,
+				"mutation",
+				decisions((p) => p !== "crm:manage"),
+			),
+		).toBe(false);
+	}
+	expect(canUseInferopsProcedure("viewer", "users.list", "query", reads)).toBe(
+		true,
+	);
+	expect(
+		canUseInferopsProcedure(
+			"owner",
+			"users.list",
+			"query",
+			decisions((p) => p !== "member:read"),
+		),
+	).toBe(false);
+});

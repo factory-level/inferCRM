@@ -9,6 +9,7 @@ import {
 } from "@nestjs/common";
 import type { Request, Response } from "express";
 import { getRequestContext } from "./request-context";
+import { requestPath } from "./request-path";
 
 @Catch()
 export class AllExceptionsFilter implements ExceptionFilter {
@@ -42,7 +43,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 		const payload = {
 			message: describe(exception),
 			method: request.method,
-			path: request.originalUrl,
+			path: requestPath(request.originalUrl),
 			statusCode: status,
 			exception: exception?.constructor?.name,
 		};

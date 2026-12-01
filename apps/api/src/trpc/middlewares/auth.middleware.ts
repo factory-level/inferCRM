@@ -1,3 +1,4 @@
+import { validateInferopsSession } from "@crm/auth/inferops";
 import { Injectable } from "@nestjs/common";
 import { TRPCError } from "@trpc/server";
 import type {
@@ -5,8 +6,10 @@ import type {
 	MiddlewareResponse,
 	TRPCMiddleware,
 } from "nestjs-trpc";
+import { withInferopsAuthority } from "../../auth/inferops-authority";
 import { setRequestUserId } from "../../logging/request-context";
 import type { AuthedTrpcContext, BaseTrpcContext } from "../context.types";
+import { canUseInferopsProcedure } from "../inferops-permissions";
 
 @Injectable()
 export class AuthMiddleware implements TRPCMiddleware {
@@ -18,9 +21,29 @@ export class AuthMiddleware implements TRPCMiddleware {
 			throw new TRPCError({ code: "UNAUTHORIZED" });
 		}
 
+		const admission = await validateInferopsSession(
+			ctx.session!.session.id,
+			user.id,
+		);
+		if (
+			admission &&
+			!canUseInferopsProcedure(
+				admission.role,
+				opts.path,
+				opts.type,
+				admission.permissions,
+			)
+		) {
+			throw new TRPCError({
+				code: "FORBIDDEN",
+				message: "Your company access does not permit this CRM operation.",
+			});
+		}
 		setRequestUserId(user.id);
 
 		const nextCtx: AuthedTrpcContext = { ...ctx, user };
-		return opts.next({ ctx: nextCtx });
+		return admission
+			? withInferopsAuthority(() => opts.next({ ctx: nextCtx }))
+			: opts.next({ ctx: nextCtx });
 	}
 }

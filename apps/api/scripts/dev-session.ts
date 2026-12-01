@@ -16,6 +16,10 @@ if (process.env.NODE_ENV === "production") {
 	);
 }
 
+if (process.env.INFEROPS_AUTH_ORIGIN) {
+	throw new Error("Centrally configured CRM requires inferlab sign-in.");
+}
+
 const secret = process.env.BETTER_AUTH_SECRET;
 if (!secret) {
 	throw new Error("BETTER_AUTH_SECRET is not set — run this from apps/api.");

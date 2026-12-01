@@ -4,12 +4,25 @@ import { db } from "@crm/db";
 import { schemas } from "@crm/validation";
 import { type BetterAuthOptions, betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
-import { APIError } from "better-auth/api";
-import { genericOAuth } from "better-auth/plugins/generic-oauth";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+import {
+	type GenericOAuthConfig,
+	genericOAuth,
+} from "better-auth/plugins/generic-oauth";
 import { organization } from "better-auth/plugins/organization";
 import { API_KEY_EXPIRATION, API_KEY_HEADER, API_KEY_PREFIX } from "./api-keys";
 import { AUTH_COOKIE_PREFIX } from "./cookies";
 import { env } from "./env";
+import {
+	bindInferopsSession,
+	inferopsAfter,
+	inferopsBefore,
+	inferopsProvider,
+	requireInferopsConnectorTarget,
+	requireInferopsExchange,
+	withInferopsExchange,
+} from "./inferops";
+import { authBeforeGuards } from "./key-route-guard";
 import { ensureWorkspaceMembership } from "./organization";
 import {
 	GOOGLE_PROVIDER_ID,
@@ -19,7 +32,6 @@ import {
 	SYNC_SCOPES,
 } from "./scopes";
 import { notifySignedIn } from "./signed-in";
-import { slackConnectGuard } from "./slack-connect";
 import { rememberSlackInstall, replaceSlackConnection } from "./slack-grant";
 import { slackOAuthCallback } from "./slack-oauth-callback";
 import { SLACK_REQUESTED_SCOPES, SLACK_USER_SCOPES } from "./slack-scopes";
@@ -71,7 +83,7 @@ if (env.microsoft) {
 	};
 }
 
-export const auth = betterAuth({
+const baseAuth = betterAuth({
 	appName: "CRM",
 	baseURL: env.apiUrl,
 
@@ -96,7 +108,7 @@ export const auth = betterAuth({
 		expiresIn: 60 * 60 * 24 * 7,
 		updateAge: 60 * 60 * 24,
 		cookieCache: {
-			enabled: true,
+			enabled: !env.inferops,
 			maxAge: 5 * 60,
 		},
 	},
@@ -120,94 +132,108 @@ export const auth = betterAuth({
 
 	trustedOrigins: [...env.trustedOrigins],
 	hooks: {
-		before: slackConnectGuard,
+		before: createAuthMiddleware(async (ctx) => {
+			await authBeforeGuards(ctx);
+			await inferopsBefore(ctx);
+		}),
+		after: inferopsAfter,
 	},
 
 	plugins: [
-		...(slackOAuth
+		...(inferopsProvider || slackOAuth
 			? [
 					genericOAuth({
 						config: [
-							{
-								providerId: SLACK_PROVIDER_ID,
-								authorizationUrl: "https://slack.com/oauth/v2/authorize",
-								tokenUrl: "https://slack.com/api/oauth.v2.access",
-								clientId: slackOAuth.clientId,
-								clientSecret: slackOAuth.clientSecret,
-								disableSignUp: true,
-								redirectURI: slackRedirectUri,
-								scopes: [...SLACK_REQUESTED_SCOPES],
-								authorizationUrlParams: {
-									user_scope: SLACK_USER_SCOPES.join(","),
-								},
-								getToken: async ({ code }) => {
-									const response = await fetch(
-										"https://slack.com/api/oauth.v2.access",
+							...(inferopsProvider ? [inferopsProvider] : []),
+							...(slackOAuth
+								? [
 										{
-											method: "POST",
-											headers: {
-												"content-type": "application/x-www-form-urlencoded",
+											providerId: SLACK_PROVIDER_ID,
+											authorizationUrl: "https://slack.com/oauth/v2/authorize",
+											tokenUrl: "https://slack.com/api/oauth.v2.access",
+											clientId: slackOAuth.clientId,
+											clientSecret: slackOAuth.clientSecret,
+											disableSignUp: true,
+											redirectURI: slackRedirectUri,
+											scopes: [...SLACK_REQUESTED_SCOPES],
+											authorizationUrlParams: {
+												user_scope: SLACK_USER_SCOPES.join(","),
 											},
-											body: new URLSearchParams({
-												client_id: slackOAuth.clientId,
-												client_secret: slackOAuth.clientSecret,
-												code,
-												redirect_uri: slackRedirectUri,
-											}),
-										},
-									);
-									const grant = schemas.slack.oauthAccess.parse(
-										await response.json(),
-									);
-									if (!response.ok || !grant.ok || !grant.access_token) {
-										throw new APIError("BAD_REQUEST", {
-											message: `Slack authorization failed (${grant.error ?? "rejected"}).`,
-										});
-									}
-									await rememberSlackInstall(grant);
+											getToken: async ({ code }) => {
+												await requireInferopsConnectorTarget();
+												const response = await fetch(
+													"https://slack.com/api/oauth.v2.access",
+													{
+														method: "POST",
+														headers: {
+															"content-type":
+																"application/x-www-form-urlencoded",
+														},
+														body: new URLSearchParams({
+															client_id: slackOAuth.clientId,
+															client_secret: slackOAuth.clientSecret,
+															code,
+															redirect_uri: slackRedirectUri,
+														}),
+													},
+												);
+												const grant = schemas.slack.oauthAccess.parse(
+													await response.json(),
+												);
+												if (!response.ok || !grant.ok || !grant.access_token) {
+													throw new APIError("BAD_REQUEST", {
+														message: `Slack authorization failed (${grant.error ?? "rejected"}).`,
+													});
+												}
+												await rememberSlackInstall(grant);
 
-									return {
-										accessToken: grant.access_token,
-										tokenType: grant.token_type,
-										scopes: (grant.scope ?? "")
-											.split(",")
-											.map((scope) => scope.trim())
-											.filter(Boolean),
-										raw: grant,
-									};
-								},
-								getUserInfo: async (tokens) => {
-									try {
-										const granted = schemas.slack.oauthAccess.parse(tokens.raw);
-										const userId = granted.authed_user?.id;
-										if (!tokens.accessToken || !userId) return null;
-										const userResponse = await fetch(
-											`https://slack.com/api/users.info?user=${encodeURIComponent(userId)}`,
-											{
-												headers: {
-													Authorization: `Bearer ${tokens.accessToken}`,
-												},
+												return {
+													accessToken: grant.access_token,
+													tokenType: grant.token_type,
+													scopes: (grant.scope ?? "")
+														.split(",")
+														.map((scope) => scope.trim())
+														.filter(Boolean),
+													raw: grant,
+												};
 											},
-										);
-										const profile = schemas.slack.userInfo.parse(
-											await userResponse.json(),
-										);
-										if (!userResponse.ok || !profile.ok) return null;
-										const details = profile.user.profile;
-										const email = details.email;
-										if (!email) return null;
-										return {
-											id: userId,
-											name: details.real_name ?? profile.user.name ?? email,
-											email,
-											emailVerified: true,
-											image: details.image_512,
-										};
-									} catch {
-										return null;
-									}
-								},
-							},
+											getUserInfo: async (tokens) => {
+												try {
+													const granted = schemas.slack.oauthAccess.parse(
+														tokens.raw,
+													);
+													const userId = granted.authed_user?.id;
+													if (!tokens.accessToken || !userId) return null;
+													const userResponse = await fetch(
+														`https://slack.com/api/users.info?user=${encodeURIComponent(userId)}`,
+														{
+															headers: {
+																Authorization: `Bearer ${tokens.accessToken}`,
+															},
+														},
+													);
+													const profile = schemas.slack.userInfo.parse(
+														await userResponse.json(),
+													);
+													if (!userResponse.ok || !profile.ok) return null;
+													const details = profile.user.profile;
+													const email = details.email;
+													if (!email) return null;
+													return {
+														id: userId,
+														name:
+															details.real_name ?? profile.user.name ?? email,
+														email,
+														emailVerified: true,
+														image: details.image_512,
+													};
+												} catch {
+													return null;
+												}
+											},
+										} satisfies GenericOAuthConfig,
+									]
+								: []),
 						],
 					}),
 					slackOAuthCallback,
@@ -252,9 +278,17 @@ export const auth = betterAuth({
 	databaseHooks: {
 		account: {
 			create: {
+				before: async (account) => {
+					await requireInferopsConnectorTarget();
+					return { data: account };
+				},
 				after: replaceSlackAccount,
 			},
 			update: {
+				before: async (account) => {
+					await requireInferopsConnectorTarget();
+					return { data: account };
+				},
 				after: replaceSlackAccount,
 			},
 		},
@@ -262,6 +296,10 @@ export const auth = betterAuth({
 		user: {
 			create: {
 				before: async (user) => {
+					if (env.inferops) {
+						requireInferopsExchange();
+						return { data: user };
+					}
 					if (!hasSignInAllowList()) {
 						throw new APIError("FORBIDDEN", {
 							message:
@@ -286,6 +324,7 @@ export const auth = betterAuth({
 		session: {
 			create: {
 				before: async (session) => {
+					requireInferopsExchange();
 					const workspaceId = await ensureWorkspaceMembership(session.userId);
 
 					return {
@@ -294,6 +333,7 @@ export const auth = betterAuth({
 				},
 
 				after: async (session) => {
+					await bindInferopsSession(session);
 					const user = await db.user.findUnique({
 						where: { id: session.userId },
 						select: { id: true, email: true },
@@ -305,6 +345,12 @@ export const auth = betterAuth({
 		},
 	},
 });
+
+export const auth = {
+	...baseAuth,
+	handler: (request: Request) =>
+		withInferopsExchange(() => baseAuth.handler(request)),
+};
 
 export type Auth = typeof auth;
 export type Session = typeof auth.$Infer.Session;

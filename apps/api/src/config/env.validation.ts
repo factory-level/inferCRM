@@ -1,4 +1,4 @@
-import { plainToInstance, Type } from "class-transformer";
+import { plainToInstance, Transform, Type } from "class-transformer";
 import {
 	IsEnum,
 	IsInt,
@@ -27,6 +27,44 @@ export class EnvironmentVariables {
 	@Min(1)
 	@Max(65535)
 	PORT = 3001;
+
+	/** Optional address to listen on (for example 127.0.0.1). Unset: all interfaces. */
+	@IsOptional()
+	@IsString()
+	@MinLength(1)
+	HOST?: string;
+
+	/**
+	 * The InferOps tenant and environment this instance serves (FAC-263), set by the provisioner.
+	 * Reported by GET /rest/workspace/identity so InferOps can check a connection before it uses a
+	 * key. Identity only: nothing in the CRM authorizes by them.
+	 */
+	@IsOptional()
+	@IsString()
+	@MinLength(1)
+	INFERLAB_TENANT_ID?: string;
+
+	@IsOptional()
+	@IsString()
+	@MinLength(1)
+	INFERLAB_ENVIRONMENT_ID?: string;
+
+	@Transform(({ value }) => (value === "" ? undefined : value))
+	@IsOptional()
+	@IsUrl({ require_tld: false, require_protocol: true })
+	INFEROPS_AUTH_ORIGIN?: string;
+
+	@Transform(({ value }) => (value === "" ? undefined : value))
+	@IsOptional()
+	@IsString()
+	@MinLength(1)
+	INFEROPS_SPACE_ID?: string;
+
+	@Transform(({ value }) => (value === "" ? undefined : value))
+	@IsOptional()
+	@IsString()
+	@MinLength(1)
+	CRM_AUTH_COOKIE_PREFIX?: string;
 
 	@IsString()
 	@MinLength(1, {

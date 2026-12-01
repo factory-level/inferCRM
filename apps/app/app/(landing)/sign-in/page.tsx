@@ -1,3 +1,4 @@
+import { env } from "@crm/auth/env";
 import type { MailboxProviderId } from "@crm/auth/scopes";
 import { AuthButton } from "@crm/ui/components/auth-button";
 import type { Metadata } from "next";
@@ -7,6 +8,7 @@ import { AuthHeading, AuthShell } from "@/components/auth-shell";
 import { isLocalDev, LOCAL_DEV } from "@/lib/local-dev";
 import { getSession } from "@/lib/session";
 import { getServerQueryClient, getServerTrpc } from "@/lib/trpc/server";
+import { CompanySignIn } from "./company-sign-in";
 import { SocialSignIn } from "./social-sign-in";
 import { type SsoProvider, SsoSignIn } from "./sso-sign-in";
 
@@ -74,6 +76,7 @@ async function SignIn({
 		redirect("/");
 	}
 
+	if (env.inferops) return <CompanySignIn />;
 	const configured: MailboxProviderId[] = [];
 	if (options?.google ?? true) configured.push("google");
 	if (options?.microsoft ?? false) configured.push("microsoft");
