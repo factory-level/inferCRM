@@ -10,6 +10,11 @@ import {
 import type { GenericOAuthConfig } from "better-auth/plugins/generic-oauth";
 import { z } from "zod";
 import { env } from "./env";
+import { companyAppsSchema, spaceApps } from "./inferops-apps";
+import {
+	inferopsCrmPermissions,
+	parseInferopsCrmDecisions,
+} from "./inferops-permissions";
 import { WORKSPACE_ID } from "./organization";
 import { createSecretBox } from "./secret-box";
 
@@ -76,7 +81,6 @@ export function checkInferopsUser(user: z.infer<typeof userSchema>) {
 		!cfg ||
 		user.tenantId !== cfg.tenantId ||
 		!space ||
-		space.deniedPermissions.length ||
 		!["owner", "admin", "member", "viewer"].includes(space.role)
 	) {
 		throw new APIError("FORBIDDEN", {
@@ -85,8 +89,6 @@ export function checkInferopsUser(user: z.infer<typeof userSchema>) {
 	}
 	return {
 		user,
-		canWrite: space.role !== "viewer",
-		canManage: space.role === "owner" || space.role === "admin",
 		role: space.role,
 	};
 }
@@ -100,6 +102,57 @@ async function request(path: string, init: RequestInit) {
 		signal: AbortSignal.timeout(10000),
 	});
 	return response;
+}
+
+async function admitInferopsUser(grant: z.infer<typeof bindingSchema>) {
+	const admission = checkInferopsUser(grant.user);
+	let response: Response;
+	try {
+		response = await request(
+			`/auth/permissions?permissions=${encodeURIComponent(inferopsCrmPermissions.join(","))}`,
+			{
+				headers: {
+					authorization: `Bearer ${grant.token}`,
+					"x-space-id": env.inferops!.spaceId,
+				},
+			},
+		);
+	} catch {
+		throw new APIError("SERVICE_UNAVAILABLE", {
+			message: "Company permission checks are unavailable.",
+		});
+	}
+	if (!response.ok)
+		throw new APIError(
+			response.status === 401
+				? "UNAUTHORIZED"
+				: response.status === 403
+					? "FORBIDDEN"
+					: "SERVICE_UNAVAILABLE",
+			{
+				message: `Company permission check failed (${response.status}).`,
+			},
+		);
+	let permissions: ReturnType<typeof parseInferopsCrmDecisions>;
+	try {
+		permissions = parseInferopsCrmDecisions(
+			await response.json(),
+			env.inferops!.spaceId,
+			admission.role,
+		);
+	} catch {
+		throw new APIError("SERVICE_UNAVAILABLE", {
+			message: "Company permission response is invalid for this CRM Space.",
+		});
+	}
+	return {
+		...admission,
+		permissions,
+		canWrite: inferopsCrmPermissions.some(
+			(p) => /:(create|update|archive)$/.test(p) && permissions[p],
+		),
+		canManage: permissions["crm:manage"],
+	};
 }
 
 export const inferopsProvider: GenericOAuthConfig | null = env.inferops
@@ -169,13 +222,13 @@ export async function bindInferopsSession(session: {
 		},
 	});
 	if (!account) throw new APIError("UNAUTHORIZED");
-	const { role } = checkInferopsUser(grant.user);
+	checkInferopsUser(grant.user);
 	await db.inferopsSession.create({
 		data: { sessionId: session.id, credentials },
 	});
 	await db.member.updateMany({
 		where: { userId: session.userId, organizationId: WORKSPACE_ID },
-		data: { role: role === "owner" || role === "admin" ? role : "member" },
+		data: { role: "member" },
 	});
 }
 
@@ -251,9 +304,9 @@ export async function validateInferopsSession(
 					throw new APIError("UNAUTHORIZED");
 				grant.user = current.user;
 			}
-			let admission: ReturnType<typeof checkInferopsUser>;
+			let admission: Awaited<ReturnType<typeof admitInferopsUser>>;
 			try {
-				admission = checkInferopsUser(grant.user);
+				admission = await admitInferopsUser(grant);
 			} catch (error) {
 				if (error instanceof APIError) return { denied: error };
 				throw error;
@@ -370,32 +423,6 @@ export const inferopsBefore = createAuthMiddleware(async (ctx) => {
 	}
 });
 
-const appUrlSchema = z
-	.string()
-	.url()
-	.refine((value) => {
-		const url = new URL(value);
-		return (
-			!url.username &&
-			!url.password &&
-			(url.protocol === "https:" ||
-				(url.protocol === "http:" &&
-					["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)))
-		);
-	});
-const companyAppsSchema = z.object({
-	tenantId: z.string(),
-	name: z.string(),
-	pod: z
-		.object({
-			inferlab: appUrlSchema.optional(),
-			inferos: appUrlSchema,
-			work: appUrlSchema.optional(),
-			crm: appUrlSchema.optional(),
-		})
-		.nullable(),
-});
-
 export async function inferopsCompanyApps(sessionId: string, userId: string) {
 	if (!env.inferops) return null;
 	await validateInferopsSession(sessionId, userId);
@@ -412,5 +439,5 @@ export async function inferopsCompanyApps(sessionId: string, userId: string) {
 		apps.tenantId !== grant.user.tenantId
 	)
 		return null;
-	return { name: apps.name, pod: apps.pod };
+	return spaceApps(apps, env.inferops.spaceId);
 }

@@ -1,3 +1,4 @@
+import { env } from "@crm/auth/env";
 import { onSignedIn } from "@crm/auth/signed-in";
 import { type Db, EnrichmentStatus, type Prisma } from "@crm/db";
 import { PRIORITY } from "@crm/db/agent-tasks";
@@ -6,6 +7,7 @@ import { CACHE_MANAGER } from "@nestjs/cache-manager";
 import { Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import type { Cache } from "cache-manager";
 import { AgentTriggerService } from "../agent/agent-trigger.service";
+import { hasInferopsAuthority } from "../auth/inferops-authority";
 import { FaviconService } from "../companies/favicon.service";
 import { InjectDatabase } from "../database/database.constants";
 import { ImageMirrorService } from "./image-mirror.service";
@@ -63,6 +65,7 @@ export class BackfillService implements OnModuleInit {
 	}
 
 	async auto(): Promise<{ started: boolean }> {
+		if (env.inferops || hasInferopsAuthority()) return { started: false };
 		if (await this.cache.get(AUTO_KEY)) return { started: false };
 		await this.cache.set(AUTO_KEY, true, AUTO_EVERY_MS);
 
@@ -115,6 +118,8 @@ export class BackfillService implements OnModuleInit {
 	}
 
 	async run(scope: BackfillScope): Promise<BackfillResult> {
+		if (hasInferopsAuthority())
+			return { queued: 0, alreadyQueued: 0, remaining: 0, iconsResolving: 0 };
 		if (scope === "contacts") return this.runContacts();
 
 		return this.runCompanies(scope === "deals");

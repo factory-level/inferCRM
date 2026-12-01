@@ -34,6 +34,24 @@ globalThis.fetch = async (input, init) => {
 		const user = grants.get(request.headers.get("authorization"));
 		return user ? Response.json({ user }) : new Response(null, { status: 401 });
 	}
+	if (new URL(request.url).pathname === "/auth/permissions") {
+		const user = grants.get(request.headers.get("authorization"));
+		if (!user) return new Response(null, { status: 401 });
+		assert.equal(request.headers.get("x-space-id"), "oauth-test-space");
+		const requested = new URL(request.url).searchParams
+			.get("permissions")
+			.split(",");
+		const role = user.workspaces[0].role;
+		return Response.json({
+			workspaceId: "oauth-test-space",
+			role,
+			assumed: false,
+			decisions: requested.map((permission) => ({
+				permission,
+				allowed: role === "owner" || permission.endsWith(":read"),
+			})),
+		});
+	}
 	if (request.url === `${issuer}/auth/refresh`)
 		return new Response(null, { status: 401 });
 	if (request.url === "https://oauth2.googleapis.com/token") {

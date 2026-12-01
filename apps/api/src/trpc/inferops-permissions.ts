@@ -1,58 +1,114 @@
-const memberWrites = new Set([
-	"activities.create",
-	"activities.complete",
-	"companies.create",
-	"companies.update",
-	"companies.restore",
-	"companies.bulkRestore",
-	"companies.bulkAssignOwner",
-	"companies.setPrimaryContact",
-	"companies.enrich",
-	"companies.bulkEnrich",
-	"companies.research",
-	"contacts.create",
-	"contacts.update",
-	"contacts.restore",
-	"contacts.bulkRestore",
-	"contacts.bulkAssignOwner",
-	"contacts.bulkSetCompany",
-	"contacts.decideFact",
-	"contacts.enrich",
-	"contacts.bulkEnrich",
-	"deals.create",
-	"deals.update",
-	"deals.restore",
-	"deals.bulkRestore",
-	"deals.setStage",
-	"deals.attachContact",
-	"deals.setContactRole",
-	"deals.bulkAssignOwner",
-	"deals.bulkSetStage",
-	"savedViews.create",
-	"savedViews.update",
-	"conversations.save",
-	"conversations.markRead",
-	"conversations.rateBuilderResponse",
-]);
+import type {
+	InferopsCrmDecisions,
+	InferopsCrmPermission,
+} from "@crm/auth/inferops-permissions";
 
-const memberInvocations = new Set(["agents.runNow", "agents.retryRun"]);
+const relationshipReads: readonly InferopsCrmPermission[] = [
+	"crm-company:read",
+	"crm-contact:read",
+	"crm-deal:read",
+];
+const queries = new Set([
+	"workspace.get",
+	"workspace.identity",
+	"users.me",
+	"users.list",
+	"companies.list",
+	"companies.byId",
+	"companies.options",
+	"contacts.list",
+	"contacts.byId",
+	"deals.list",
+	"deals.byId",
+	"deals.contactOptions",
+	"search.quick",
+	"dashboard.summary",
+	"fields.list",
+	"fields.byKey",
+	"fields.filters",
+	"fields.coverage",
+	"savedViews.list",
+	"currency.settings",
+	"settings.researchKey",
+	"settings.agentModel",
+	"settings.modelCatalog",
+	"settings.archiveRetention",
+	"workspace.members",
+	"mcp.list",
+	"mcp.get",
+	"mcp.tools",
+	"google.status",
+	"microsoft.status",
+	"slack.status",
+]);
+const mutations: Readonly<Record<string, InferopsCrmPermission>> = {
+	"workspace.update": "crm:manage",
+	"settings.setResearchKey": "crm:manage",
+	"settings.setAgentModel": "crm:manage",
+	"settings.setArchiveRetention": "crm:manage",
+	"currency.setReportingCurrency": "crm:manage",
+	"currency.setManualRate": "crm:manage",
+	"currency.removeManualRate": "crm:manage",
+	"mcp.start": "crm:manage",
+	"mcp.reconnect": "crm:manage",
+	"mcp.disconnect": "crm:manage",
+	"mcp.reviewTools": "crm:manage",
+
+	"companies.create": "crm-company:create",
+	"companies.update": "crm-company:update",
+	"companies.archive": "crm-company:archive",
+	"companies.bulkArchive": "crm-company:archive",
+	"companies.restore": "crm-company:update",
+	"companies.bulkRestore": "crm-company:update",
+	"companies.bulkAssignOwner": "crm-company:update",
+	"companies.setPrimaryContact": "crm-company:update",
+	"contacts.create": "crm-contact:create",
+	"contacts.update": "crm-contact:update",
+	"contacts.archive": "crm-contact:archive",
+	"contacts.bulkArchive": "crm-contact:archive",
+	"contacts.restore": "crm-contact:update",
+	"contacts.bulkRestore": "crm-contact:update",
+	"contacts.bulkAssignOwner": "crm-contact:update",
+	"contacts.bulkSetCompany": "crm-contact:update",
+	"contacts.decideFact": "crm-contact:update",
+	"deals.create": "crm-deal:create",
+	"deals.update": "crm-deal:update",
+	"deals.archive": "crm-deal:archive",
+	"deals.bulkArchive": "crm-deal:archive",
+	"deals.restore": "crm-deal:update",
+	"deals.bulkRestore": "crm-deal:update",
+	"deals.setStage": "crm-deal:update",
+	"deals.attachContact": "crm-deal:update",
+	"deals.detachContact": "crm-deal:update",
+	"deals.setContactRole": "crm-deal:update",
+	"deals.bulkAssignOwner": "crm-deal:update",
+	"deals.bulkSetStage": "crm-deal:update",
+};
 
 export function canUseInferopsProcedure(
 	role: string,
 	path: string,
 	type: string,
+	permissions: InferopsCrmDecisions,
 ): boolean {
 	if (
 		!["owner", "admin", "member", "viewer"].includes(role) ||
-		path.startsWith("apiKeys.") ||
-		path.startsWith("sso.") ||
-		path === "workspace.setMemberRole"
+		!relationshipReads.every((p) => permissions[p] === true)
 	)
 		return false;
-	if (type === "query") return true;
-	if (type !== "mutation") return false;
-	if (role === "owner" || role === "admin") return true;
-	return (
-		role === "member" && (memberWrites.has(path) || memberInvocations.has(path))
-	);
+	if (type === "query") {
+		if (
+			["users.list", "workspace.members"].includes(path) &&
+			permissions["member:read"] !== true
+		)
+			return false;
+		if (path.startsWith("mcp.") && permissions["crm:manage"] !== true)
+			return false;
+		return queries.has(path);
+	}
+	if (type !== "mutation" || !["owner", "admin"].includes(role)) return false;
+	if (path === "contacts.create" && permissions["crm-company:create"] !== true)
+		return false;
+	const permission = mutations[path];
+	return permission !== undefined && permissions[permission] === true;
 }

@@ -16,7 +16,7 @@ import {
 	TooltipTrigger,
 } from "@crm/ui/components/tooltip";
 import Image from "next/image";
-import { useSyncExternalStore } from "react";
+import { useHydrated } from "@/lib/use-hydrated";
 
 export type CustomerApps = {
 	name: string;
@@ -28,16 +28,8 @@ export type CustomerApps = {
 	} | null;
 };
 
-const subscribe = () => () => {};
-const clientSnapshot = () => true;
-const serverSnapshot = () => false;
-
 export function CustomerAppSwitcher({ apps }: { apps: CustomerApps }) {
-	const hydrated = useSyncExternalStore(
-		subscribe,
-		clientSnapshot,
-		serverSnapshot,
-	);
+	const hydrated = useHydrated();
 	const destinations = [
 		{
 			name: "inferlab",

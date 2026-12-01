@@ -992,6 +992,11 @@ async function seedActivities(
 }
 
 async function main() {
+	if (process.env.CRM_LOCAL_SUITE_SEED) {
+		const { seedLocalSuite } = await import("./suite");
+		await seedLocalSuite(db, process.env);
+		return;
+	}
 	const rates = await seedRates();
 	const ownerIds = await seedOwners();
 	const companies = await seedCompanies(ownerIds);

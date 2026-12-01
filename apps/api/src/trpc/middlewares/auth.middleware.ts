@@ -6,6 +6,7 @@ import type {
 	MiddlewareResponse,
 	TRPCMiddleware,
 } from "nestjs-trpc";
+import { withInferopsAuthority } from "../../auth/inferops-authority";
 import { setRequestUserId } from "../../logging/request-context";
 import type { AuthedTrpcContext, BaseTrpcContext } from "../context.types";
 import { canUseInferopsProcedure } from "../inferops-permissions";
@@ -26,7 +27,12 @@ export class AuthMiddleware implements TRPCMiddleware {
 		);
 		if (
 			admission &&
-			!canUseInferopsProcedure(admission.role, opts.path, opts.type)
+			!canUseInferopsProcedure(
+				admission.role,
+				opts.path,
+				opts.type,
+				admission.permissions,
+			)
 		) {
 			throw new TRPCError({
 				code: "FORBIDDEN",
@@ -36,6 +42,8 @@ export class AuthMiddleware implements TRPCMiddleware {
 		setRequestUserId(user.id);
 
 		const nextCtx: AuthedTrpcContext = { ...ctx, user };
-		return opts.next({ ctx: nextCtx });
+		return admission
+			? withInferopsAuthority(() => opts.next({ ctx: nextCtx }))
+			: opts.next({ ctx: nextCtx });
 	}
 }

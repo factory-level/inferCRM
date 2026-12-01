@@ -19,7 +19,9 @@ const centralUser = () => ({
 		{
 			workspaceId: "test-space",
 			role: "member",
-			deniedPermissions: state.denied ? ["crm:write"] : [],
+			deniedPermissions: state.denied
+				? ["crm-company:read"]
+				: ["knowledge:publish", "location:review"],
 		},
 	],
 });
@@ -37,6 +39,28 @@ const server = Bun.serve({
 			)
 				return new Response(null, { status: 401 });
 			return Response.json({ user: centralUser() });
+		}
+		if (path === "/auth/permissions") {
+			assert.equal(request.headers.get("x-space-id"), "test-space");
+			assert.equal(
+				request.headers.get("authorization"),
+				`Bearer ${state.token}`,
+			);
+			if (state.permissionOutage) return new Response(null, { status: 503 });
+			const requested = new URL(request.url).searchParams
+				.get("permissions")
+				.split(",");
+			return Response.json({
+				workspaceId: state.wrongPermissionSpace ? "other-space" : "test-space",
+				role: "member",
+				assumed: false,
+				decisions: requested.map((permission) => ({
+					permission,
+					allowed:
+						permission.endsWith(":read") &&
+						!(state.denied && permission === "crm-company:read"),
+				})),
+			});
 		}
 		const body = await request.json();
 		if (path === "/auth/refresh") {
@@ -121,6 +145,29 @@ async function runCase(name, check) {
 	console.log(name);
 }
 try {
+	for (const failure of ["permissionOutage", "wrongPermissionSpace"]) {
+		await runCase(
+			`permission ${failure} refuses and preserves rotated credentials`,
+			async ({ userId, sessionId }) => {
+				state[failure] = true;
+				await assert.rejects(() => validateInferopsSession(sessionId, userId));
+				const row = await db.inferopsSession.findUniqueOrThrow({
+					where: { sessionId },
+				});
+				assert.equal(
+					JSON.parse(box.decrypt(row.credentials, purpose)).refreshToken,
+					state.refreshToken,
+				);
+				state[failure] = false;
+				assert(
+					(await validateInferopsSession(sessionId, userId)).permissions[
+						"crm-company:read"
+					],
+				);
+				assert.equal(state.refreshes, 1);
+			},
+		);
+	}
 	await runCase(
 		"concurrent refresh consumes one rotating token",
 		async ({ userId, sessionId }) => {
@@ -129,15 +176,27 @@ try {
 					validateInferopsSession(sessionId, userId),
 				),
 			);
-			assert(results.every((result) => result.canWrite && !result.canManage));
+			assert(
+				results.every(
+					(result) =>
+						!result.canWrite &&
+						!result.canManage &&
+						result.permissions["crm-company:read"],
+				),
+			);
 			assert.equal(state.refreshes, 1);
 		},
 	);
 	await runCase(
-		"denied admission commits the rotated credential",
+		"denied decisions preserve sign-in and commit the rotated credential",
 		async ({ userId, sessionId }) => {
 			state.denied = true;
-			await assert.rejects(() => validateInferopsSession(sessionId, userId));
+			assert.equal(
+				(await validateInferopsSession(sessionId, userId)).permissions[
+					"crm-company:read"
+				],
+				false,
+			);
 			const row = await db.inferopsSession.findUniqueOrThrow({
 				where: { sessionId },
 			});
@@ -145,7 +204,12 @@ try {
 				JSON.parse(box.decrypt(row.credentials, purpose)).refreshToken,
 				state.refreshToken,
 			);
-			await assert.rejects(() => validateInferopsSession(sessionId, userId));
+			assert.equal(
+				(await validateInferopsSession(sessionId, userId)).permissions[
+					"crm-company:read"
+				],
+				false,
+			);
 			assert.equal(state.refreshes, 1);
 		},
 	);

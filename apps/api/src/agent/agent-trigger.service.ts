@@ -4,7 +4,8 @@ import { CRM_EVENT_CATALOG, type CrmEventType } from "@crm/db/crm-events";
 import { RECORD_ID_COLUMNS } from "@crm/db/fields";
 import { lockIdempotencyKey } from "@crm/db/idempotency";
 import { fieldBackfillPayload } from "@crm/validation/field-backfill";
-import { Injectable, Logger } from "@nestjs/common";
+import { ForbiddenException, Injectable, Logger } from "@nestjs/common";
+import { hasInferopsAuthority } from "../auth/inferops-authority";
 import { InjectDatabase } from "../database/database.constants";
 import { AGENT_DISPATCH } from "./agent-dispatch.config";
 import { bridge } from "./bridge";
@@ -200,6 +201,7 @@ export class AgentTriggerService {
 		const queued: CrmEventInput[] = [];
 		const result = await this.db.$transaction((tx) =>
 			work(tx, async (input) => {
+				if (hasInferopsAuthority()) return;
 				await this.createEventTask(tx, input);
 				queued.push(input);
 			}),
@@ -224,7 +226,7 @@ export class AgentTriggerService {
 		ids: string[],
 		reason: string,
 	): Promise<{ queued: number; merged: number }> {
-		if (ids.length === 0 || keys.length === 0) {
+		if (hasInferopsAuthority() || ids.length === 0 || keys.length === 0) {
 			return { queued: 0, merged: 0 };
 		}
 
@@ -386,6 +388,7 @@ export class AgentTriggerService {
 		budget?: number;
 		priority?: number;
 	}): Promise<{ queued: number; alreadyQueued: number }> {
+		if (hasInferopsAuthority()) return { queued: 0, alreadyQueued: 0 };
 		const subject = input.contactIds ? "contactId" : "companyId";
 		const ids = [...new Set(input.contactIds ?? input.companyIds ?? [])];
 		if (ids.length === 0) return { queued: 0, alreadyQueued: 0 };
@@ -457,6 +460,13 @@ export class AgentTriggerService {
 		required = false,
 		client?: Prisma.TransactionClient,
 	): Promise<boolean> {
+		if (hasInferopsAuthority()) {
+			if (required)
+				throw new ForbiddenException(
+					"Central record authority does not permit native agent execution.",
+				);
+			return false;
+		}
 		try {
 			const write = async (tx: Prisma.TransactionClient) => {
 				await lockIdempotencyKey(
@@ -545,7 +555,7 @@ export class AgentTriggerService {
 	}
 
 	canReachAgent(): boolean {
-		return bridge() !== null;
+		return !hasInferopsAuthority() && bridge() !== null;
 	}
 
 	mcpToolDiscoveryQueued(): void {
