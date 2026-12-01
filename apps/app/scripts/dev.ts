@@ -20,6 +20,7 @@ const child = Bun.spawn({
 		url.hostname,
 		"--port",
 		url.port || fallback.port,
+		...process.argv.slice(2),
 	],
 	stdio: ["inherit", "inherit", "inherit"],
 });
