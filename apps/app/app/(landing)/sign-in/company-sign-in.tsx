@@ -9,8 +9,8 @@ export function CompanySignIn() {
 	const attempted = useRef(false);
 	const start = useCallback(async () => {
 		setFailed(false);
-		const result = await authClient.signIn.oauth2({
-			providerId: "inferops",
+		const result = await authClient.signIn.social({
+			provider: "inferops",
 			callbackURL: `${window.location.origin}/`,
 			errorCallbackURL: `${window.location.origin}/sign-in?companyError=1`,
 		});

@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { API_URL } from "@/lib/env";
+import { isLocalDev } from "@/lib/local-dev";
 
 export const ONBOARDING_PATH = "/onboarding";
 
@@ -77,7 +78,8 @@ export async function readWorkspaceGate(
 }
 
 export async function readResearchGate(request: NextRequest): Promise<Gate> {
-	if (process.env.CRM_RESEARCH_ONBOARDING === "0") return "settled";
+	if (isLocalDev() || process.env.CRM_RESEARCH_ONBOARDING === "0")
+		return "settled";
 	const answer = await read(request, "settings.researchKey");
 	if (answer.status === "unauthenticated") return "unauthenticated";
 	const { configured } = researchKeyAnswer.parse(answer.data);

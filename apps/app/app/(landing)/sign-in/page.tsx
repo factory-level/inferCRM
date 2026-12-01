@@ -1,9 +1,11 @@
 import { env } from "@crm/auth/env";
 import type { MailboxProviderId } from "@crm/auth/scopes";
+import { AuthButton } from "@crm/ui/components/auth-button";
 import type { Metadata } from "next";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { Suspense } from "react";
 import { AuthHeading, AuthShell } from "@/components/auth-shell";
+import { isLocalDev, LOCAL_DEV } from "@/lib/local-dev";
 import { getSession } from "@/lib/session";
 import { getServerQueryClient, getServerTrpc } from "@/lib/trpc/server";
 import { CompanySignIn } from "./company-sign-in";
@@ -43,6 +45,8 @@ async function currentSession() {
 }
 
 export default function SignInPage({ searchParams }: PageProps<"/sign-in">) {
+	if (isLocalDev()) return <LocalSignIn />;
+
 	return (
 		<AuthShell>
 			<Suspense
@@ -93,12 +97,12 @@ async function SignIn({
 			<>
 				<AuthHeading
 					title="No way in yet"
-					description="This CRM has no sign-in method configured, so nobody can get in — including you."
+					description="This CRM has no sign-in method configured. Configure a provider to sign in."
 				/>
 
 				<p className="text-center text-muted-foreground text-sm/5">
-					Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET — or MICROSOFT_CLIENT_ID
-					and MICROSOFT_CLIENT_SECRET — in the root .env file and restart. Your
+					Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, or MICROSOFT_CLIENT_ID
+					and MICROSOFT_CLIENT_SECRET, in the root .env file and restart. Your
 					own identity provider can be added from Settings once somebody is
 					signed in.
 				</p>
@@ -118,5 +122,19 @@ async function SignIn({
 				<SocialSignIn key={provider} provider={provider} />
 			))}
 		</>
+	);
+}
+
+function LocalSignIn() {
+	return (
+		<AuthShell>
+			<AuthHeading
+				title="Local CRM"
+				description="Sign in to your local development workspace."
+			/>
+			<form action={LOCAL_DEV.loginPath} method="post">
+				<AuthButton type="submit">Sign in locally</AuthButton>
+			</form>
+		</AuthShell>
 	);
 }

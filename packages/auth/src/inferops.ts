@@ -163,7 +163,7 @@ export const inferopsProvider: GenericOAuthConfig | null = env.inferops
 			authorizationUrl: `${env.inferops.issuer}/authorize`,
 			tokenUrl: `${env.inferops.issuer}/auth/token`,
 			redirectURI: `${env.apiUrl}/api/auth/oauth2/callback/inferops`,
-			getToken: async ({ code, codeVerifier, redirectURI }) => {
+			getToken: async ({ code, codeVerifier }) => {
 				if (!codeVerifier) throw new Error("Missing PKCE verifier");
 				const response = await request("/auth/token", {
 					method: "POST",
@@ -172,7 +172,7 @@ export const inferopsProvider: GenericOAuthConfig | null = env.inferops
 						clientId: "infercrm",
 						code,
 						codeVerifier,
-						redirectUri: redirectURI,
+						redirectUri: `${env.apiUrl}/api/auth/oauth2/callback/inferops`,
 					}),
 				});
 				if (!response.ok)
@@ -363,21 +363,19 @@ export const inferopsAfter = createAuthMiddleware(async (ctx) => {
 	}
 });
 
-const socialLinkBody = z.object({ provider: z.enum(["google", "microsoft"]) });
-const genericLinkBody = z.object({ providerId: z.literal("slack") });
-const companySignInBody = z.object({ providerId: z.literal("inferops") });
+const socialLinkBody = z.object({
+	provider: z.enum(["google", "microsoft", "slack"]),
+});
+const companySignInBody = z.object({ provider: z.literal("inferops") });
 
 export const inferopsBefore = createAuthMiddleware(async (ctx) => {
 	if (!env.inferops || !ctx.request) return;
 	const connector =
 		(ctx.path === "/link-social" &&
 			socialLinkBody.safeParse(ctx.body).success) ||
-		(ctx.path === "/oauth2/link" &&
-			genericLinkBody.safeParse(ctx.body).success) ||
 		(ctx.path === "/callback/:id" &&
-			["google", "microsoft"].includes(ctx.params?.id ?? "")) ||
-		(ctx.path === "/oauth2/callback/:providerId" &&
-			ctx.params?.providerId === "slack");
+			["google", "microsoft", "slack"].includes(ctx.params?.id ?? "")) ||
+		ctx.path === "/oauth2/callback/slack";
 	if (connector) {
 		const session = await getSessionFromCtx(ctx, { disableCookieCache: true });
 		if (!session) throw new APIError("UNAUTHORIZED");
@@ -392,7 +390,7 @@ export const inferopsBefore = createAuthMiddleware(async (ctx) => {
 		return;
 	}
 	if (
-		ctx.path === "/sign-in/oauth2" &&
+		ctx.path === "/sign-in/social" &&
 		!companySignInBody.safeParse(ctx.body).success
 	)
 		throw new APIError("FORBIDDEN", { message: "Use your company sign-in." });
@@ -403,15 +401,11 @@ export const inferopsBefore = createAuthMiddleware(async (ctx) => {
 		}
 		return;
 	}
-	if (
-		ctx.path === "/oauth2/callback/:providerId" &&
-		ctx.params?.providerId === "inferops"
-	)
-		return;
+	if (ctx.path === "/callback/:id" && ctx.params?.id === "inferops") return;
 	if (
 		![
 			"/get-session",
-			"/sign-in/oauth2",
+			"/sign-in/social",
 			"/oauth2/callback/inferops",
 			"/error",
 			"/ok",

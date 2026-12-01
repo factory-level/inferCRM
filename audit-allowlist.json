@@ -4,54 +4,6 @@
 	"base": "c9473b82e3b4bfd5d0598bbdf7c1f36f3d2d68f0",
 	"advisories": [
 		{
-			"id": "GHSA-965c-763c-88jm",
-			"advisory": 1243467,
-			"package": "better-auth",
-			"vulnerable": ">=1.4.0-beta.18 <1.7.7",
-			"severity": "critical",
-			"title": "better-auth: OAuth state can be used as a Magic Link to sign in as another user",
-			"kind": "runtime",
-			"runtimeIn": ["@crm/auth", "api", "app"],
-			"inInferOpsInstance": true,
-			"reason": "The auth library the API runs (api, @crm/auth); its SSO plugin is always mounted. The one an API-only instance depends on most: tracked for upgrade to 1.7.7 or later, recommended first."
-		},
-		{
-			"id": "GHSA-q84f-53jg-9ppm",
-			"advisory": 1243435,
-			"package": "better-auth",
-			"vulnerable": ">=1.3.8-beta.3 <1.7.0-rc.3",
-			"severity": "high",
-			"title": "better-auth: Device login approval does not show the requesting client or permissions",
-			"kind": "runtime",
-			"runtimeIn": ["@crm/auth", "api", "app"],
-			"inInferOpsInstance": true,
-			"reason": "The auth library the API runs (api, @crm/auth); its SSO plugin is always mounted. The one an API-only instance depends on most: tracked for upgrade to 1.7.7 or later, recommended first."
-		},
-		{
-			"id": "GHSA-r4xp-prcw-77qf",
-			"advisory": 1243466,
-			"package": "better-auth",
-			"vulnerable": ">=1.5.0-beta.12 <1.7.7",
-			"severity": "high",
-			"title": "better-auth: OAuth Proxy lets an attacker sign in as another user",
-			"kind": "runtime",
-			"runtimeIn": ["@crm/auth", "api", "app"],
-			"inInferOpsInstance": true,
-			"reason": "The auth library the API runs (api, @crm/auth); its SSO plugin is always mounted. The one an API-only instance depends on most: tracked for upgrade to 1.7.7 or later, recommended first."
-		},
-		{
-			"id": "GHSA-q7qp-rjg7-q26m",
-			"advisory": 1243083,
-			"package": "multer",
-			"vulnerable": ">=2.0.0 <2.5.0",
-			"severity": "high",
-			"title": "multer vulnerable to Denial of Service via a pending asynchronous fileFilter after request teardown",
-			"kind": "runtime",
-			"runtimeIn": ["api"],
-			"inInferOpsInstance": true,
-			"reason": "The API's upload handling (@nestjs/platform-express). Tracked for upgrade with @nestjs/platform-express."
-		},
-		{
 			"id": "GHSA-2m5v-pch6-74hx",
 			"advisory": 1243476,
 			"package": "undici",
@@ -76,34 +28,10 @@
 			"reason": "In @crm/db only through @vercel/blob, used only with BLOB_READ_WRITE_TOKEN, which an InferOps instance doesn't set; and in the agent (eve, the AI SDK), which it doesn't run. Tracked for upgrade."
 		},
 		{
-			"id": "GHSA-2m5v-pch6-74hx",
-			"advisory": 1243474,
-			"package": "undici",
-			"vulnerable": ">=8.0.0 <8.12.2",
-			"severity": "high",
-			"title": "undici vulnerable to TLS certificate validation bypass via dropped tls options in Agent",
-			"kind": "runtime",
-			"runtimeIn": ["@crm/db", "agent"],
-			"inInferOpsInstance": true,
-			"reason": "In @crm/db only through @vercel/blob, used only with BLOB_READ_WRITE_TOKEN, which an InferOps instance doesn't set; and in the agent (eve, the AI SDK), which it doesn't run. Tracked for upgrade."
-		},
-		{
 			"id": "GHSA-4w7w-5xrc-9h26",
 			"advisory": 1243473,
 			"package": "undici",
 			"vulnerable": ">=7.0.0 <7.30.1",
-			"severity": "high",
-			"title": "undici vulnerable to cache poisoning and cross-user disclosure via cross-origin redirects",
-			"kind": "runtime",
-			"runtimeIn": ["@crm/db", "agent"],
-			"inInferOpsInstance": true,
-			"reason": "In @crm/db only through @vercel/blob, used only with BLOB_READ_WRITE_TOKEN, which an InferOps instance doesn't set; and in the agent (eve, the AI SDK), which it doesn't run. Tracked for upgrade."
-		},
-		{
-			"id": "GHSA-4w7w-5xrc-9h26",
-			"advisory": 1243472,
-			"package": "undici",
-			"vulnerable": ">=8.0.0 <8.12.2",
 			"severity": "high",
 			"title": "undici vulnerable to cache poisoning and cross-user disclosure via cross-origin redirects",
 			"kind": "runtime",
@@ -136,18 +64,6 @@
 			"reason": "In @crm/db only through @vercel/blob, used only with BLOB_READ_WRITE_TOKEN, which an InferOps instance doesn't set; and in the agent (eve, the AI SDK), which it doesn't run. Tracked for upgrade."
 		},
 		{
-			"id": "GHSA-qrxm-fqhp-jwvm",
-			"advisory": 1243477,
-			"package": "undici",
-			"vulnerable": ">=8.0.0 <8.12.2",
-			"severity": "high",
-			"title": "undici vulnerable to Denial of Service via TLS 1.2 certificate-changing renegotiation",
-			"kind": "runtime",
-			"runtimeIn": ["@crm/db", "agent"],
-			"inInferOpsInstance": true,
-			"reason": "In @crm/db only through @vercel/blob, used only with BLOB_READ_WRITE_TOKEN, which an InferOps instance doesn't set; and in the agent (eve, the AI SDK), which it doesn't run. Tracked for upgrade."
-		},
-		{
 			"id": "GHSA-xjj6-f33q-929c",
 			"advisory": 1243114,
 			"package": "undici",
@@ -170,38 +86,6 @@
 			"runtimeIn": ["@crm/db", "agent"],
 			"inInferOpsInstance": true,
 			"reason": "In @crm/db only through @vercel/blob, used only with BLOB_READ_WRITE_TOKEN, which an InferOps instance doesn't set; and in the agent (eve, the AI SDK), which it doesn't run. Tracked for upgrade."
-		},
-		{
-			"id": "GHSA-xjj6-f33q-929c",
-			"advisory": 1243112,
-			"package": "undici",
-			"vulnerable": ">=8.0.0 <8.12.2",
-			"severity": "high",
-			"title": "undici vulnerable to Denial of Service via unhandled error on excessive content-encodings",
-			"kind": "runtime",
-			"runtimeIn": ["@crm/db", "agent"],
-			"inInferOpsInstance": true,
-			"reason": "In @crm/db only through @vercel/blob, used only with BLOB_READ_WRITE_TOKEN, which an InferOps instance doesn't set; and in the agent (eve, the AI SDK), which it doesn't run. Tracked for upgrade."
-		},
-		{
-			"id": "GHSA-mrhx-c7xc-m3w5",
-			"advisory": 1243066,
-			"package": "zod",
-			"vulnerable": "<4.6.6",
-			"severity": "high",
-			"title": "Zod can exhaust memory while validating oversized constrained collections",
-			"kind": "runtime",
-			"runtimeIn": [
-				"@crm/auth",
-				"@crm/db",
-				"@crm/mcp-integrations",
-				"@crm/validation",
-				"agent",
-				"api",
-				"app"
-			],
-			"inInferOpsInstance": true,
-			"reason": "Every workspace's validation, the API's included (memory on oversized constrained collections). Tracked for upgrade to zod 4.6.6 or later."
 		},
 		{
 			"id": "GHSA-w74x-v6f9-j3xg",
@@ -276,34 +160,10 @@
 			"reason": "In @crm/db only through @vercel/blob, used only with BLOB_READ_WRITE_TOKEN, which an InferOps instance doesn't set; and in the agent (eve, the AI SDK), which it doesn't run. Tracked for upgrade."
 		},
 		{
-			"id": "GHSA-4qv8-2p9j-2685",
-			"advisory": 1243077,
-			"package": "undici",
-			"vulnerable": ">=8.0.0 <8.12.2",
-			"severity": "moderate",
-			"title": "undici vulnerable to Denial of Service via unbounded memory in the EventSource parser",
-			"kind": "runtime",
-			"runtimeIn": ["@crm/db", "agent"],
-			"inInferOpsInstance": true,
-			"reason": "In @crm/db only through @vercel/blob, used only with BLOB_READ_WRITE_TOKEN, which an InferOps instance doesn't set; and in the agent (eve, the AI SDK), which it doesn't run. Tracked for upgrade."
-		},
-		{
 			"id": "GHSA-55wc-3pg8-jfw6",
 			"advisory": 1243484,
 			"package": "undici",
 			"vulnerable": ">=7.15.0 <7.30.1",
-			"severity": "moderate",
-			"title": "undici vulnerable to Denial of Service via unhandled exception in the decompress interceptor",
-			"kind": "runtime",
-			"runtimeIn": ["@crm/db", "agent"],
-			"inInferOpsInstance": true,
-			"reason": "In @crm/db only through @vercel/blob, used only with BLOB_READ_WRITE_TOKEN, which an InferOps instance doesn't set; and in the agent (eve, the AI SDK), which it doesn't run. Tracked for upgrade."
-		},
-		{
-			"id": "GHSA-55wc-3pg8-jfw6",
-			"advisory": 1243483,
-			"package": "undici",
-			"vulnerable": ">=8.0.0 <8.12.2",
 			"severity": "moderate",
 			"title": "undici vulnerable to Denial of Service via unhandled exception in the decompress interceptor",
 			"kind": "runtime",
@@ -336,18 +196,6 @@
 			"reason": "In @crm/db only through @vercel/blob, used only with BLOB_READ_WRITE_TOKEN, which an InferOps instance doesn't set; and in the agent (eve, the AI SDK), which it doesn't run. Tracked for upgrade."
 		},
 		{
-			"id": "GHSA-9fm3-97px-rjf6",
-			"advisory": 1243480,
-			"package": "undici",
-			"vulnerable": ">=8.0.0 <8.12.2",
-			"severity": "moderate",
-			"title": "undici WebSocket client vulnerable to Denial of Service via unbounded automatic PONG buffering",
-			"kind": "runtime",
-			"runtimeIn": ["@crm/db", "agent"],
-			"inInferOpsInstance": true,
-			"reason": "In @crm/db only through @vercel/blob, used only with BLOB_READ_WRITE_TOKEN, which an InferOps instance doesn't set; and in the agent (eve, the AI SDK), which it doesn't run. Tracked for upgrade."
-		},
-		{
 			"id": "GHSA-f72v-6w45-q472",
 			"advisory": 1243081,
 			"package": "undici",
@@ -358,54 +206,6 @@
 			"runtimeIn": ["@crm/db", "agent"],
 			"inInferOpsInstance": true,
 			"reason": "In @crm/db only through @vercel/blob, used only with BLOB_READ_WRITE_TOKEN, which an InferOps instance doesn't set; and in the agent (eve, the AI SDK), which it doesn't run. Tracked for upgrade."
-		},
-		{
-			"id": "GHSA-f72v-6w45-q472",
-			"advisory": 1243080,
-			"package": "undici",
-			"vulnerable": ">=8.0.0 <8.12.2",
-			"severity": "moderate",
-			"title": "undici vulnerable to Subresource Integrity bypass via non-lowercase algorithm tokens",
-			"kind": "runtime",
-			"runtimeIn": ["@crm/db", "agent"],
-			"inInferOpsInstance": true,
-			"reason": "In @crm/db only through @vercel/blob, used only with BLOB_READ_WRITE_TOKEN, which an InferOps instance doesn't set; and in the agent (eve, the AI SDK), which it doesn't run. Tracked for upgrade."
-		},
-		{
-			"id": "GHSA-44jh-23m7-hpcf",
-			"advisory": 1243465,
-			"package": "@better-auth/drizzle-adapter",
-			"vulnerable": ">=1.6.17 <1.7.7",
-			"severity": "low",
-			"title": "@better-auth/drizzle-adapter: Concurrent requests can exceed rate limits on PostgreSQL",
-			"kind": "runtime",
-			"runtimeIn": ["api"],
-			"inInferOpsInstance": true,
-			"reason": "Reached through better-auth in the API (a rate-limit race on Postgres). Tracked: fixed by the better-auth upgrade."
-		},
-		{
-			"id": "GHSA-44jh-23m7-hpcf",
-			"advisory": 1243464,
-			"package": "@better-auth/kysely-adapter",
-			"vulnerable": ">=1.6.17 <1.7.0",
-			"severity": "low",
-			"title": "@better-auth/drizzle-adapter: Concurrent requests can exceed rate limits on PostgreSQL",
-			"kind": "runtime",
-			"runtimeIn": ["api"],
-			"inInferOpsInstance": true,
-			"reason": "Reached through better-auth in the API (the same rate-limit race). Tracked: fixed by the better-auth upgrade."
-		},
-		{
-			"id": "GHSA-44jh-23m7-hpcf",
-			"advisory": 1243463,
-			"package": "better-auth",
-			"vulnerable": ">=1.6.17 <1.7.7",
-			"severity": "low",
-			"title": "@better-auth/drizzle-adapter: Concurrent requests can exceed rate limits on PostgreSQL",
-			"kind": "runtime",
-			"runtimeIn": ["@crm/auth", "api", "app"],
-			"inInferOpsInstance": true,
-			"reason": "The auth library the API runs (api, @crm/auth); its SSO plugin is always mounted. The one an API-only instance depends on most: tracked for upgrade to 1.7.7 or later, recommended first."
 		},
 		{
 			"id": "GHSA-333x-w4r6-6crp",

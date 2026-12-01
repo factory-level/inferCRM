@@ -30,6 +30,12 @@ The headings below preserve existing repository links. Read the canonical page f
 
 [Read the canonical reference](https://github.com/factory-level/inferops/blob/develop/docs/agent/architecture/infercrm/connections.md).
 
+The connections page also recovers a missing channel inventory. When Slack is
+connected and an unfiltered channel read returns no rows, the API queues the
+same durable agent task. It never calls Slack itself. A completed empty fill is
+valid for `SLACK_INVENTORY.throttleMs`. A fill from before the current Slack
+connection does not count, because a reconnect can select another workspace.
+
 ## Permissions are shown in groups, not one line each
 
 [Read the canonical reference](https://github.com/factory-level/inferops/blob/develop/docs/agent/architecture/infercrm/connections.md).

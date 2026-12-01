@@ -23,13 +23,34 @@ Object.assign(process.env, {
 	CRM_TELEMETRY_DISABLED: "1",
 	DO_NOT_TRACK: "1",
 });
-const grants = new Map();
+const centralUser = {
+	id: randomUUID(),
+	email: `${randomUUID()}@example.test`,
+	name: "Central sign-in fixture",
+	tenantId: "oauth-test-tenant",
+	workspaces: [
+		{ workspaceId: "oauth-test-space", role: "owner", deniedPermissions: [] },
+	],
+};
+const centralGrant = {
+	token: randomUUID(),
+	refreshToken: randomUUID(),
+	user: centralUser,
+};
+const grants = new Map([[`Bearer ${centralGrant.token}`, centralUser]]);
 let providerUser;
 let tokenRequests = 0;
 let tokenRefreshes = 0;
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
 	const request = new Request(input, init);
+	if (request.url === `${issuer}/auth/token`) {
+		const body = await request.json();
+		assert.equal(body.clientId, "infercrm");
+		assert.equal(body.redirectUri, `${base}/api/auth/oauth2/callback/inferops`);
+		assert(body.codeVerifier);
+		return Response.json(centralGrant);
+	}
 	if (request.url === `${issuer}/auth/session`) {
 		const user = grants.get(request.headers.get("authorization"));
 		return user ? Response.json({ user }) : new Response(null, { status: 401 });
@@ -201,12 +222,40 @@ async function assertUnlinked(user) {
 	);
 }
 try {
-	const login = await call("/sign-in/oauth2", new Map(), {
-		providerId: "inferops",
+	const centralJar = new Map();
+	const login = await call("/sign-in/social", centralJar, {
+		provider: "inferops",
 		callbackURL: `${base}/`,
 	});
 	assert.equal(login.status, 200);
-	assert.equal(new URL((await login.json()).url).origin, issuer);
+	const authorize = new URL((await login.json()).url);
+	assert.equal(authorize.origin, issuer);
+	const centralState = authorize.searchParams.get("state");
+	assert(centralState);
+	const legacy = await call(
+		`/oauth2/callback/inferops?code=central-code&state=${encodeURIComponent(centralState)}`,
+		centralJar,
+	);
+	assert.equal(legacy.status, 302);
+	const target = new URL(legacy.headers.get("location"));
+	assert.equal(target.pathname, "/api/auth/callback/inferops");
+	const centralCallback = await call(
+		`/callback/inferops${target.search}`,
+		centralJar,
+	);
+	assert.equal(centralCallback.status, 302);
+	const centralAccount = await db.account.findFirstOrThrow({
+		where: { providerId: "inferops", accountId: `${issuer}|${centralUser.id}` },
+	});
+	ownedUsers.push(centralAccount.userId);
+	const centralSession = await call("/get-session", centralJar);
+	assert.equal((await centralSession.json()).user.id, centralAccount.userId);
+	assert.equal(
+		await db.inferopsSession.count({
+			where: { session: { userId: centralAccount.userId } },
+		}),
+		1,
+	);
 	console.log("case: central sign-in survives Slack configuration");
 	const a = await person();
 	const b = await person();
@@ -215,7 +264,7 @@ try {
 		403,
 	);
 	assert.equal(
-		(await call("/sign-in/oauth2", a.jar, { providerId: "slack" })).status,
+		(await call("/sign-in/social", a.jar, { provider: "slack" })).status,
 		403,
 	);
 	console.log("case: alternative primary sign-in stays blocked");
@@ -263,7 +312,7 @@ try {
 		data: { accessTokenExpiresAt: new Date(0) },
 	});
 	const refreshed = await auth.api.getAccessToken({
-		body: { providerId: "google", userId: a.id },
+		body: { accountId: account.id, userId: a.id },
 	});
 	assert.equal(refreshed.accessToken, "fixture-google-access");
 	assert.equal(tokenRefreshes, 1);
@@ -274,7 +323,7 @@ try {
 	assert.equal(
 		(
 			await call("/get-access-token", a.jar, {
-				providerId: "google",
+				accountId: account.id,
 				userId: a.id,
 			})
 		).status,
