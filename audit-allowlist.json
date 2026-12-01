@@ -204,42 +204,6 @@
 			"reason": "Every workspace's validation, the API's included (memory on oversized constrained collections). Tracked for upgrade to zod 4.6.6 or later."
 		},
 		{
-			"id": "GHSA-jpvv-r467-5p4w",
-			"advisory": 1246358,
-			"package": "@hono/node-server",
-			"vulnerable": ">=2.0.0 <2.1.6",
-			"severity": "moderate",
-			"title": "@hono/node-server: Backslash in the request path is parsed as a path separator, bypassing path-based access control at a reverse proxy",
-			"kind": "runtime",
-			"runtimeIn": ["agent"],
-			"inInferOpsInstance": false,
-			"reason": "Runtime only in the agent (the MCP SDK), which an InferOps instance doesn't run. Tracked for upgrade."
-		},
-		{
-			"id": "GHSA-qv5m-9pm6-hqp3",
-			"advisory": 1246356,
-			"package": "@hono/node-server",
-			"vulnerable": ">=2.0.0 <2.1.6",
-			"severity": "moderate",
-			"title": "@hono/node-server: Unhandled `ECONNRESET` on the socket during an asynchronous WebSocket upgrade crashes the process",
-			"kind": "runtime",
-			"runtimeIn": ["agent"],
-			"inInferOpsInstance": false,
-			"reason": "Runtime only in the agent (the MCP SDK), which an InferOps instance doesn't run. Tracked for upgrade."
-		},
-		{
-			"id": "GHSA-rmxm-3fg6-px4f",
-			"advisory": 1243661,
-			"package": "@hono/node-server",
-			"vulnerable": ">=1.19.10 <2.1.3",
-			"severity": "moderate",
-			"title": "@hono/node-server: `serveStatic` decodes the request path a second time, leading to bypass of middleware on static paths",
-			"kind": "runtime",
-			"runtimeIn": ["agent"],
-			"inInferOpsInstance": false,
-			"reason": "Runtime only in the agent (the MCP SDK), which an InferOps instance doesn't run. Tracked for upgrade."
-		},
-		{
 			"id": "GHSA-w74x-v6f9-j3xg",
 			"advisory": 1243098,
 			"package": "fast-uri",
@@ -262,54 +226,6 @@
 			"runtimeIn": ["agent"],
 			"inInferOpsInstance": false,
 			"reason": "Runtime only in the agent (the MCP SDK's ajv), which an InferOps instance doesn't run; in @crm/db only through prisma's dev tooling. Tracked for upgrade."
-		},
-		{
-			"id": "GHSA-46wx-v44x-9hh2",
-			"advisory": 1246373,
-			"package": "hono",
-			"vulnerable": "<4.13.16",
-			"severity": "moderate",
-			"title": "Hono: `csrf()` does not check requests sent by hyperlink auditing (`text/ping`)",
-			"kind": "runtime",
-			"runtimeIn": ["agent"],
-			"inInferOpsInstance": false,
-			"reason": "Runtime only in the agent (the MCP SDK's HTTP server), which an InferOps instance doesn't run. Tracked for upgrade."
-		},
-		{
-			"id": "GHSA-4h7h-rv7c-7m2v",
-			"advisory": 1246374,
-			"package": "hono",
-			"vulnerable": ">=4.5.1 <=4.13.15",
-			"severity": "moderate",
-			"title": "Hono: `validator('form')` skips validation for `multipart/form-data` requests with extra parameters",
-			"kind": "runtime",
-			"runtimeIn": ["agent"],
-			"inInferOpsInstance": false,
-			"reason": "Runtime only in the agent (the MCP SDK's HTTP server), which an InferOps instance doesn't run. Tracked for upgrade."
-		},
-		{
-			"id": "GHSA-4m76-xfj5-7975",
-			"advisory": 1246368,
-			"package": "hono",
-			"vulnerable": "<4.13.16",
-			"severity": "moderate",
-			"title": "Hono: `mount()` and `app.mount()` can forward a path that bypasses middleware scoped inside the mount prefix",
-			"kind": "runtime",
-			"runtimeIn": ["agent"],
-			"inInferOpsInstance": false,
-			"reason": "Runtime only in the agent (the MCP SDK's HTTP server), which an InferOps instance doesn't run. Tracked for upgrade."
-		},
-		{
-			"id": "GHSA-h7mg-cq63-vhpq",
-			"advisory": 1246369,
-			"package": "hono",
-			"vulnerable": ">=4.1.4 <=4.13.15",
-			"severity": "moderate",
-			"title": "Hono: RegExpRouter skips wildcard middleware for some route sets and for paths with an encoded line terminator",
-			"kind": "runtime",
-			"runtimeIn": ["agent"],
-			"inInferOpsInstance": false,
-			"reason": "Runtime only in the agent (the MCP SDK's HTTP server), which an InferOps instance doesn't run. Tracked for upgrade."
 		},
 		{
 			"id": "GHSA-rxp7-6hxx-x8q5",
@@ -526,18 +442,6 @@
 			"runtimeIn": ["@crm/auth"],
 			"inInferOpsInstance": true,
 			"reason": "Reached through @better-auth/sso in @crm/auth, which the API loads; the instance offers no SSO provider. Tracked with the better-auth upgrade."
-		},
-		{
-			"id": "GHSA-3gg2-335m-rxc6",
-			"advisory": 1246370,
-			"package": "hono",
-			"vulnerable": ">=3.12.0 <=4.13.15",
-			"severity": "low",
-			"title": "Hono: `css` helper does not escape a closing tag split between the template and an interpolated value, allowing HTML injection",
-			"kind": "runtime",
-			"runtimeIn": ["agent"],
-			"inInferOpsInstance": false,
-			"reason": "Runtime only in the agent (the MCP SDK's HTTP server), which an InferOps instance doesn't run. Tracked for upgrade."
 		}
 	]
 }

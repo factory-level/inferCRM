@@ -31,25 +31,22 @@ const effectivePermissions = z.object({
 		}),
 	),
 });
-export function parseInferopsCrmDecisions(
-	value: unknown,
-	spaceId: string,
-	role: string,
-): InferopsCrmDecisions {
-	const result = effectivePermissions.parse(value);
-	if (
-		result.workspaceId !== spaceId ||
-		result.role !== role ||
-		result.decisions.length !== inferopsCrmPermissions.length ||
-		new Set(result.decisions.map((d) => d.permission)).size !==
-			inferopsCrmPermissions.length
-	)
-		throw new Error(
-			"Company permission decisions do not match this CRM Space and role.",
+export function inferopsCrmDecisionsSchema(spaceId: string, role: string) {
+	return effectivePermissions.transform((result): InferopsCrmDecisions => {
+		if (
+			result.workspaceId !== spaceId ||
+			result.role !== role ||
+			result.decisions.length !== inferopsCrmPermissions.length ||
+			new Set(result.decisions.map((d) => d.permission)).size !==
+				inferopsCrmPermissions.length
+		)
+			throw new Error(
+				"Company permission decisions do not match this CRM Space and role.",
+			);
+		return Object.freeze(
+			Object.fromEntries(
+				result.decisions.map((d) => [d.permission, d.allowed]),
+			) as Record<InferopsCrmPermission, boolean>,
 		);
-	return Object.freeze(
-		Object.fromEntries(
-			result.decisions.map((d) => [d.permission, d.allowed]),
-		) as Record<InferopsCrmPermission, boolean>,
-	);
+	});
 }

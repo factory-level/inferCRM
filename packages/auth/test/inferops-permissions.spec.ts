@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import {
+	inferopsCrmDecisionsSchema,
 	inferopsCrmPermissions,
-	parseInferopsCrmDecisions,
 } from "../src/inferops-permissions";
 
 const response = () => ({
@@ -14,7 +14,9 @@ const response = () => ({
 	})),
 });
 test("central permission decisions preserve denials and bind Space, role and person authority", () => {
-	const result = parseInferopsCrmDecisions(response(), "test-space", "member");
+	const result = inferopsCrmDecisionsSchema("test-space", "member").parse(
+		response(),
+	);
 	expect(result["crm-company:read"]).toBe(true);
 	expect(result["crm-company:create"]).toBe(false);
 	for (const value of [
@@ -39,6 +41,6 @@ test("central permission decisions preserve denials and bind Space, role and per
 		},
 	])
 		expect(() =>
-			parseInferopsCrmDecisions(value, "test-space", "member"),
+			inferopsCrmDecisionsSchema("test-space", "member").parse(value),
 		).toThrow();
 });

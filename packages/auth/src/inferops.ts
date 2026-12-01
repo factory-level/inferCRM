@@ -12,8 +12,9 @@ import { z } from "zod";
 import { env } from "./env";
 import { companyAppsSchema, spaceApps } from "./inferops-apps";
 import {
+	type InferopsCrmDecisions,
+	inferopsCrmDecisionsSchema,
 	inferopsCrmPermissions,
-	parseInferopsCrmDecisions,
 } from "./inferops-permissions";
 import { WORKSPACE_ID } from "./organization";
 import { createSecretBox } from "./secret-box";
@@ -133,13 +134,12 @@ async function admitInferopsUser(grant: z.infer<typeof bindingSchema>) {
 				message: `Company permission check failed (${response.status}).`,
 			},
 		);
-	let permissions: ReturnType<typeof parseInferopsCrmDecisions>;
+	let permissions: InferopsCrmDecisions;
 	try {
-		permissions = parseInferopsCrmDecisions(
-			await response.json(),
+		permissions = inferopsCrmDecisionsSchema(
 			env.inferops!.spaceId,
 			admission.role,
-		);
+		).parse(await response.json());
 	} catch {
 		throw new APIError("SERVICE_UNAVAILABLE", {
 			message: "Company permission response is invalid for this CRM Space.",

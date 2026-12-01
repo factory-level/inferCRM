@@ -24,9 +24,6 @@ if (instance && !/^[a-z][a-z0-9_]{0,63}$/.test(instance)) {
 }
 
 const nextConfig: NextConfig = {
-	...(process.env.NODE_ENV === "development" && instance
-		? { distDir: `.next/instances/${instance}` }
-		: {}),
 	allowedDevOrigins,
 
 	env: {
@@ -46,5 +43,9 @@ const nextConfig: NextConfig = {
 	cacheComponents: true,
 	partialPrefetching: true,
 };
+
+if (process.env.NODE_ENV === "development" && instance) {
+	nextConfig.distDir = `.next/instances/${instance}`;
+}
 
 export default nextConfig;
