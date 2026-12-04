@@ -69,6 +69,8 @@ export async function requireInferopsConnectorTarget(): Promise<void> {
 		});
 }
 
+export const INFEROPS_SERVICE_EMAIL = "inferops@service.localhost";
+
 const purpose = "inferops-session-v1";
 const decode = (value: string) =>
 	bindingSchema.parse(JSON.parse(box!.decrypt(value, purpose)));
@@ -247,7 +249,7 @@ export async function validateInferopsSession(
 			where: { id: apiKey.referenceId },
 			select: { email: true },
 		});
-		if (service?.email !== "inferops@service.localhost")
+		if (service?.email !== INFEROPS_SERVICE_EMAIL)
 			throw new APIError("FORBIDDEN");
 		return null;
 	}
@@ -434,4 +436,38 @@ export async function inferopsCompanyApps(sessionId: string, userId: string) {
 	)
 		return null;
 	return spaceApps(apps, env.inferops.spaceId);
+}
+
+export async function isInferopsServiceCaller(
+	sessionId: string,
+	userId: string,
+): Promise<boolean> {
+	const apiKey = await db.apikey.findUnique({
+		where: { id: sessionId },
+		select: { referenceId: true },
+	});
+	if (!apiKey || apiKey.referenceId !== userId) return false;
+	const service = await db.user.findUnique({
+		where: { id: userId },
+		select: { email: true },
+	});
+	return service?.email === INFEROPS_SERVICE_EMAIL;
+}
+
+export async function inferopsRequestAs(
+	sessionId: string,
+	userId: string,
+	path: string,
+	init: RequestInit = {},
+): Promise<Response | null> {
+	if (!env.inferops) return null;
+	await validateInferopsSession(sessionId, userId);
+	const row = await db.inferopsSession.findUnique({ where: { sessionId } });
+	if (!row) return null;
+	const grant = decode(row.credentials);
+	if (grant.issuer !== env.inferops.issuer) throw new APIError("UNAUTHORIZED");
+	const headers = new Headers(init.headers);
+	headers.set("authorization", `Bearer ${grant.token}`);
+	headers.set("x-space-id", env.inferops.spaceId);
+	return request(path, { ...init, headers });
 }

@@ -28,6 +28,7 @@ import { toast } from "sonner";
 import { AgentPanel } from "@/components/crm/agent-panel";
 import { EnrichmentActions } from "@/components/crm/enrichment-actions";
 import { EnrichmentIndicator } from "@/components/crm/enrichment-status";
+import { ExternalLinksPanel } from "@/components/crm/external-links/external-links-panel";
 import { FieldsCog, RecordFields } from "@/components/crm/fields/record-fields";
 import {
 	InlineField,
@@ -182,6 +183,14 @@ export function CompanySheet({ companyId }: { companyId: string }) {
 			label: "Activity",
 			fills: true,
 			content: company ? <Timeline anchor={{ companyId: company.id }} /> : null,
+		},
+		{
+			value: "work",
+			label: "Projects and work",
+			fills: true,
+			content: company ? (
+				<ExternalLinksPanel record={{ kind: "company", id: company.id }} />
+			) : null,
 		},
 		{
 			value: "agent",

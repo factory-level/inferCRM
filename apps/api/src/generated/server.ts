@@ -23,6 +23,7 @@ import { currencySettingsOutput, setReportingCurrencyInput, setManualRateInput, 
 import { dashboardSummaryInput, dashboardSummaryOutput } from "../dashboard/dashboard.contracts";
 import { dealListInput, dealListOutput, dealIdInput, dealDetailOutput, dealCreateInput, dealCreateOutput, dealUpdateArgs, dealMutateOutput, setStageInput, dealSetStageOutput, dealContactsInput, dealContactOptionsOutput, dealAttachContactInput, dealContactLinkOutput, dealDetachContactInput, dealContactRoleInput, dealContactRoleOutput, dealBulkOwnerInput, dealBulkResultOutput, dealBulkStageInput, dealBulkInput } from "../deals/deals.contracts";
 import { enrichmentQueueInput } from "@crm/validation/enrichment-queue";
+import { externalLinkCreateInput, externalLinkCreateOutput, externalLinkReferenceInput, externalLinkRemoveOutput, externalLinkListInput, externalLinkListOutput, externalLinkResolveOutput } from "../external-links/external-links.contracts";
 import { fieldListInput, fieldListOutput, fieldByKeyInput, serializedFieldOutput, fieldEntityInput, fieldFiltersOutput, fieldIdInput, fieldCoverageOutput, fieldCreateInput, fieldUpdateArgs, fieldReorderInput, fieldReorderOutput, fieldDeleteOutput, fieldBackfillOutput } from "../fields/fields.contracts";
 import { googleConnectionStatusOutput, setAutoCreateInput, suppressDomainInput, suppressDomainOutput, threadInput, emailThreadOutput, calendarEventInput, calendarEventOutput } from "../google/google.contracts";
 import { purgeSyncedDataOutput, revokeAccessOutput, microsoftConnectionStatusOutput, setOutlookAutoCreateInput } from "../microsoft/microsoft.contracts";
@@ -506,6 +507,28 @@ const appRouter = t.router({
 	scheduledTotal: z.number(),
 }))
       .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any)
+    }),
+  externalLinks: t.router({
+    create: publicProcedure
+      .input(externalLinkCreateInput)
+      .output(externalLinkCreateOutput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    removeReference: publicProcedure
+      .input(externalLinkReferenceInput)
+      .output(externalLinkRemoveOutput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    list: publicProcedure
+      .input(externalLinkListInput)
+      .output(externalLinkListOutput)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    resolve: publicProcedure
+      .input(externalLinkReferenceInput)
+      .output(externalLinkResolveOutput)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    remove: publicProcedure
+      .input(externalLinkReferenceInput)
+      .output(externalLinkRemoveOutput)
+      .mutation(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any)
     }),
   fields: t.router({
     list: publicProcedure

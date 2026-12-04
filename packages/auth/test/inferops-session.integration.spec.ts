@@ -21,5 +21,5 @@ test("central session rotation, refusal, and sign-out use real database locks", 
 	]);
 	expect(error).toBe("");
 	expect(code).toBe(0);
-	expect(output.trim().split("\n")).toHaveLength(10);
+	expect(output.trim().split("\n")).toHaveLength(11);
 }, 30_000);

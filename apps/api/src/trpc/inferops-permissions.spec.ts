@@ -149,3 +149,43 @@ test("instance management and owner selectors require their declared central gra
 		),
 	).toBe(false);
 });
+
+describe("external links", () => {
+	test.each(["owner", "admin", "member", "viewer"])(
+		"%s can list, open and ask InferOps to remove a link",
+		(role) => {
+			expect(
+				canUseInferopsProcedure(role, "externalLinks.list", "query", reads),
+			).toBe(true);
+			expect(
+				canUseInferopsProcedure(role, "externalLinks.resolve", "query", reads),
+			).toBe(true);
+			expect(
+				canUseInferopsProcedure(
+					role,
+					"externalLinks.remove",
+					"mutation",
+					reads,
+				),
+			).toBe(true);
+		},
+	);
+	test("removal still needs every relationship read", () => {
+		expect(
+			canUseInferopsProcedure(
+				"owner",
+				"externalLinks.remove",
+				"mutation",
+				decisions((p) => p !== "crm-deal:read"),
+			),
+		).toBe(false);
+	});
+	test.each(["externalLinks.create", "externalLinks.removeReference"])(
+		"%s stays with the InferOps service account",
+		(path) => {
+			expect(canUseInferopsProcedure("owner", path, "mutation", all)).toBe(
+				false,
+			);
+		},
+	);
+});
