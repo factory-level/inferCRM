@@ -29,6 +29,7 @@ import { toast } from "sonner";
 import { AgentPanel } from "@/components/crm/agent-panel";
 import { InlineCompanyField } from "@/components/crm/company-picker";
 import { contactName } from "@/components/crm/contact-name";
+import { ExternalLinksPanel } from "@/components/crm/external-links/external-links-panel";
 import { FieldsCog, RecordFields } from "@/components/crm/fields/record-fields";
 import {
 	InlineDateField,
@@ -158,6 +159,14 @@ export function DealSheet({ dealId }: { dealId: string }) {
 			label: "Activity",
 			fills: true,
 			content: deal ? <Timeline anchor={{ dealId: deal.id }} /> : null,
+		},
+		{
+			value: "work",
+			label: "Projects and work",
+			fills: true,
+			content: deal ? (
+				<ExternalLinksPanel record={{ kind: "deal", id: deal.id }} />
+			) : null,
 		},
 		{
 			value: "agent",

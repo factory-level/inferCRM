@@ -1727,3 +1727,37 @@ model InferopsSession {
   credentials String
   @@map("inferops_session")
 }
+
+enum ExternalLinkObjectType {
+  company
+  deal
+  contact
+}
+
+enum ExternalLinkSubjectKind {
+  project
+  work_item
+  location
+}
+
+model ExternalLink {
+  id          String                  @id @default(cuid())
+  objectType  ExternalLinkObjectType
+  objectId    String
+  system      String
+  referenceId String                  @unique
+  subjectKind ExternalLinkSubjectKind
+  subjectId   String
+  address     String
+  createdAt   DateTime                @default(now())
+
+  @@index([objectType, objectId])
+  @@map("externalLink")
+}
+
+model ExternalLinkRemoval {
+  referenceId String   @id
+  removedAt   DateTime @default(now())
+
+  @@map("externalLinkRemoval")
+}

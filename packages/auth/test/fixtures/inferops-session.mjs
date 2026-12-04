@@ -62,6 +62,12 @@ const server = Bun.serve({
 				})),
 			});
 		}
+		if (path === "/project/references/ref-1/remove") {
+			assert.equal(request.headers.get("x-space-id"), "test-space");
+			if (request.headers.get("authorization") !== `Bearer ${state.token}`)
+				return new Response(null, { status: 401 });
+			return Response.json({ removed: true, backLink: "removed" });
+		}
 		const body = await request.json();
 		if (path === "/auth/refresh") {
 			state.refreshes++;
@@ -98,9 +104,8 @@ const server = Bun.serve({
 process.env.INFEROPS_AUTH_ORIGIN = `http://127.0.0.1:${server.port}`;
 const { db } = await import("@crm/db");
 const { createSecretBox } = await import("../../src/secret-box.ts");
-const { validateInferopsSession, revokeInferopsSession } = await import(
-	"../../src/inferops.ts"
-);
+const { validateInferopsSession, revokeInferopsSession, inferopsRequestAs } =
+	await import("../../src/inferops.ts");
 const box = createSecretBox(
 	createHash("sha256").update(process.env.BETTER_AUTH_SECRET).digest("base64"),
 );
@@ -252,6 +257,28 @@ try {
 			state.unavailable = true;
 			await assert.rejects(() => validateInferopsSession(sessionId, userId));
 			assert.equal(state.refreshes, 0);
+		},
+	);
+	await runCase(
+		"person requests carry the current grant and the CRM Space",
+		async ({ userId, sessionId }) => {
+			const response = await inferopsRequestAs(
+				sessionId,
+				userId,
+				"/project/references/ref-1/remove",
+				{ method: "POST" },
+			);
+			assert.equal(response.status, 200);
+			assert.equal((await response.json()).removed, true);
+			assert.equal(state.refreshes, 1);
+			await assert.rejects(() =>
+				inferopsRequestAs(
+					sessionId,
+					"other-native-user",
+					"/project/references/ref-1/remove",
+					{ method: "POST" },
+				),
+			);
 		},
 	);
 	await runCase(

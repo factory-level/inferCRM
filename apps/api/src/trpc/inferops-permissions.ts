@@ -40,7 +40,9 @@ const queries = new Set([
 	"google.status",
 	"microsoft.status",
 	"slack.status",
+	"externalLinks.list",
 ]);
+const inferopsDecidedMutations = new Set(["externalLinks.remove"]);
 const mutations = new Map<string, InferopsCrmPermission>(
 	Object.entries({
 		"workspace.update": "crm:manage",
@@ -108,6 +110,7 @@ export function canUseInferopsProcedure(
 			return false;
 		return queries.has(path);
 	}
+	if (type === "mutation" && inferopsDecidedMutations.has(path)) return true;
 	if (type !== "mutation" || !["owner", "admin"].includes(role)) return false;
 	if (path === "contacts.create" && permissions["crm-company:create"] !== true)
 		return false;
