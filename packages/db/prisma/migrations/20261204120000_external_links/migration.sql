@@ -14,7 +14,6 @@ CREATE TABLE "externalLink" (
     "subjectKind" "ExternalLinkSubjectKind" NOT NULL,
     "subjectId" TEXT NOT NULL,
     "address" TEXT NOT NULL,
-    "label" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT "externalLink_pkey" PRIMARY KEY ("id")
@@ -26,3 +25,10 @@ CREATE UNIQUE INDEX "externalLink_referenceId_key" ON "externalLink"("referenceI
 -- CreateIndex
 CREATE INDEX "externalLink_objectType_objectId_idx" ON "externalLink"("objectType", "objectId");
 
+-- CreateTable
+CREATE TABLE "externalLinkRemoval" (
+    "referenceId" TEXT NOT NULL,
+    "removedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "externalLinkRemoval_pkey" PRIMARY KEY ("referenceId")
+);

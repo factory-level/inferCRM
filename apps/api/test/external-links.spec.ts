@@ -23,13 +23,13 @@ const person: InferopsCaller = { sessionId: "session-1", userId: "user-1" };
 type Call = { path: string; init?: RequestInit };
 
 let calls: Call[] = [];
-let answer: () => Promise<Response | null> = async () => null;
+let answer: (path: string) => Promise<Response | null> = async () => null;
 
 const inferops: InferopsClient = {
 	isServiceCaller: async (caller) => caller.sessionId === service.sessionId,
 	requestAs: async (_person, path, init) => {
 		calls.push({ path, init });
-		return answer();
+		return answer(path);
 	},
 };
 
@@ -46,7 +46,6 @@ function linkInput(referenceId = randomUUID()) {
 		subjectKind: "work_item",
 		subjectId,
 		address: `inferops://acme.ops/project/issue/${subjectId}`,
-		label: "Install panel",
 	});
 }
 
@@ -58,6 +57,7 @@ async function clean() {
 	await db.externalLink.deleteMany({
 		where: { objectId: { in: companies.map((c) => c.id) } },
 	});
+	await db.externalLinkRemoval.deleteMany({});
 	await db.company.deleteMany({ where: { domain } });
 }
 
@@ -179,22 +179,116 @@ describe("InferOps writes a reference", () => {
 		expect(again.removed).toBe(false);
 	});
 
-	it("lists a record's links newest first", async () => {
+	it("refuses an InferOps value: a create carries ids and the address only", () => {
+		const parsed = externalLinkCreateInput.safeParse({
+			...linkInput(),
+			label: "12 Harbour Road",
+		});
+		expect(parsed.success).toBe(false);
+	});
+
+	it("refuses a create that arrives after its removal, and the link stays gone", async () => {
+		const input = linkInput();
+		await links.removeReference(service, input.referenceId);
+
+		await expect(links.create(service, input)).rejects.toMatchObject({
+			status: 409,
+		});
+		expect(
+			await db.externalLink.count({
+				where: { referenceId: input.referenceId },
+			}),
+		).toBe(0);
+	});
+});
+
+const resolvesAs =
+	(byReference: Record<string, () => Response>) => async (path: string) => {
+		const address = new URL(`http://inferops${path}`).searchParams.get(
+			"address",
+		);
+		const subjectId = address?.split("/").pop() ?? "";
+		const reply = byReference[subjectId];
+		return reply ? reply() : new Response(null, { status: 404 });
+	};
+
+const resolution = (title: string, href: string) =>
+	Response.json({
+		v: 1,
+		descriptor: { label: title },
+		destination: "page",
+		href,
+	});
+
+describe("a person lists a record's links", () => {
+	it("shows only what InferOps resolves for the person, with InferOps' title, newest first", async () => {
+		await db.externalLink.deleteMany({ where: { objectId: companyId } });
 		const older = linkInput();
 		const newer = linkInput();
-		await links.create(service, older);
-		await new Promise((resolve) => setTimeout(resolve, 5));
-		await links.create(service, newer);
+		const hidden = linkInput();
+		const broken = linkInput();
+		for (const input of [older, newer, hidden, broken]) {
+			await links.create(service, input);
+			await new Promise((resolve) => setTimeout(resolve, 5));
+		}
+		answer = resolvesAs({
+			[older.subjectId]: () =>
+				resolution("Older job", "https://work.example.test/1"),
+			[newer.subjectId]: () =>
+				resolution("Newer job", "https://work.example.test/2"),
+			[hidden.subjectId]: () => new Response(null, { status: 403 }),
+			[broken.subjectId]: () => new Response(null, { status: 500 }),
+		});
 
-		const rows = await links.list({
+		const result = await links.list(person, {
 			objectType: "company",
 			objectId: companyId,
 		});
-		const order = rows.map((row) => row.referenceId);
 
-		expect(order.indexOf(newer.referenceId)).toBeLessThan(
-			order.indexOf(older.referenceId),
-		);
+		expect(result.links.map((l) => l.title)).toEqual([
+			"Newer job",
+			"Older job",
+		]);
+		expect(result.links[0]?.href).toBe("https://work.example.test/2");
+		expect(result.hidden).toBe(1);
+		expect(result.unavailable).toBe(1);
+		const sent = JSON.stringify(result);
+		for (const input of [hidden, broken]) {
+			expect(sent).not.toContain(input.referenceId);
+			expect(sent).not.toContain(input.subjectId);
+		}
+	});
+
+	it("counts an href that is not a web address as unavailable", async () => {
+		await db.externalLink.deleteMany({ where: { objectId: companyId } });
+		const input = linkInput();
+		await links.create(service, input);
+		answer = async () =>
+			Response.json({
+				v: 1,
+				descriptor: { label: "x" },
+				href: "javascript:alert(1)",
+			});
+
+		const result = await links.list(person, {
+			objectType: "company",
+			objectId: companyId,
+		});
+
+		expect(result).toEqual({ links: [], hidden: 0, unavailable: 1 });
+	});
+
+	it("names every link unavailable when InferOps is not connected", async () => {
+		await db.externalLink.deleteMany({ where: { objectId: companyId } });
+		await links.create(service, linkInput());
+		answer = async () => null;
+
+		const result = await links.list(person, {
+			objectType: "company",
+			objectId: companyId,
+		});
+
+		expect(result).toEqual({ links: [], hidden: 0, unavailable: 1 });
 	});
 });
 
@@ -203,7 +297,10 @@ describe("a person removes a link from the CRM", () => {
 		const input = linkInput();
 		await links.create(service, input);
 		answer = async () =>
-			Response.json({ removed: true, backLink: "removed" }, { status: 200 });
+			Response.json(
+				{ removed: true, backLink: "removed", outcome: "removed" },
+				{ status: 200 },
+			);
 
 		const result = await links.remove(person, input.referenceId);
 
@@ -219,6 +316,47 @@ describe("a person removes a link from the CRM", () => {
 			}),
 		).toBe(0);
 	});
+
+	it("removes the row here when InferOps says the reference is already gone", async () => {
+		const input = linkInput();
+		await links.create(service, input);
+		answer = async () =>
+			Response.json({ removed: false, backLink: "removed", outcome: "gone" });
+
+		const result = await links.remove(person, input.referenceId);
+
+		expect(result.removed).toBe(true);
+		expect(
+			await db.externalLink.count({
+				where: { referenceId: input.referenceId },
+			}),
+		).toBe(0);
+	});
+
+	it.each([
+		["other-instance", "another InferOps instance"],
+		["absent", "InferOps has no such reference"],
+	])(
+		"keeps the row and says why when InferOps answers %s",
+		async (outcome, why) => {
+			const input = linkInput();
+			await links.create(service, input);
+			answer = async () =>
+				Response.json({ removed: false, backLink: "none", outcome });
+
+			await expect(
+				links.remove(person, input.referenceId),
+			).rejects.toMatchObject({
+				status: 409,
+				message: expect.stringContaining(why),
+			});
+			expect(
+				await db.externalLink.count({
+					where: { referenceId: input.referenceId },
+				}),
+			).toBe(1);
+		},
+	);
 
 	it.each([
 		[403, 403],
@@ -294,47 +432,5 @@ describe("a person removes a link from the CRM", () => {
 				where: { referenceId: input.referenceId },
 			}),
 		).toBe(1);
-	});
-});
-
-describe("a person opens a link", () => {
-	it("asks InferOps to resolve the address and returns its href", async () => {
-		const input = linkInput();
-		await links.create(service, input);
-		answer = async () =>
-			Response.json({
-				v: 1,
-				descriptor: {},
-				destination: "page",
-				href: "https://work.example.test/issues/1",
-			});
-
-		const result = await links.resolve(person, input.referenceId);
-
-		expect(result.href).toBe("https://work.example.test/issues/1");
-		const url = new URL(`http://inferops${calls[0]?.path}`);
-		expect(url.pathname).toBe("/resources/resolve");
-		expect(url.searchParams.get("address")).toBe(input.address);
-		expect(url.searchParams.get("destination")).toBe("page");
-	});
-
-	it("answers NOT_FOUND when InferOps does not show it to the person", async () => {
-		const input = linkInput();
-		await links.create(service, input);
-		answer = async () => new Response(null, { status: 404 });
-
-		await expect(
-			links.resolve(person, input.referenceId),
-		).rejects.toMatchObject({ status: 404 });
-	});
-
-	it("refuses an href that is not a web address", async () => {
-		const input = linkInput();
-		await links.create(service, input);
-		answer = async () => Response.json({ v: 1, href: "javascript:alert(1)" });
-
-		await expect(
-			links.resolve(person, input.referenceId),
-		).rejects.toMatchObject({ status: 503 });
 	});
 });

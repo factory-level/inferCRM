@@ -18,7 +18,6 @@ import {
 	externalLinkListOutput,
 	externalLinkReferenceInput,
 	externalLinkRemoveOutput,
-	externalLinkResolveOutput,
 } from "./external-links.contracts";
 import { ExternalLinksService } from "./external-links.service";
 import type { InferopsCaller } from "./inferops-client";
@@ -64,19 +63,11 @@ export class ExternalLinksRouter {
 		input: externalLinkListInput,
 		output: externalLinkListOutput,
 	})
-	async list(@Input() input: z.infer<typeof externalLinkListInput>) {
-		return this.links.list(input);
-	}
-
-	@Query({
-		input: externalLinkReferenceInput,
-		output: externalLinkResolveOutput,
-	})
-	async resolve(
+	async list(
 		@Ctx() ctx: AuthedTrpcContext,
-		@Input("referenceId") referenceId: string,
+		@Input() input: z.infer<typeof externalLinkListInput>,
 	) {
-		return this.links.resolve(callerOf(ctx), referenceId);
+		return this.links.list(callerOf(ctx), input);
 	}
 
 	@Mutation({

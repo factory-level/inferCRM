@@ -31,9 +31,8 @@ import { LocalDay } from "@/components/local-date-time";
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
 import type { RouterOutputs } from "@/lib/trpc/types";
-import { EXTERNAL_LINKS } from "./external-links-config";
 
-type ExternalLink = RouterOutputs["externalLinks"]["list"][number];
+type ExternalLink = RouterOutputs["externalLinks"]["list"]["links"][number];
 
 type ExternalLinksRecord = { kind: "company" | "deal"; id: string };
 
@@ -50,17 +49,6 @@ const COLUMNS = [
 	{ id: "open", header: "Open", width: "w-[12%]" },
 	{ id: "remove", srLabel: "Remove", width: "w-10" },
 ];
-
-type ResolveError = { data?: { code?: string } | null };
-
-function notAvailable(error: ResolveError | null): boolean {
-	const code = error?.data?.code;
-	return code === "NOT_FOUND" || code === "FORBIDDEN";
-}
-
-function linkTitle(link: ExternalLink): string {
-	return link.label ?? SUBJECT_LABEL[link.subjectKind];
-}
 
 export function ExternalLinksPanel({
 	record,
@@ -100,20 +88,52 @@ export function ExternalLinksPanel({
 		);
 	}
 
-	if (query.data.length === 0) {
+	const { links, hidden, unavailable } = query.data;
+	const notShown = (
+		<>
+			{hidden > 0 ? (
+				<p className="pt-2 text-muted-foreground text-sm">
+					{hidden === 1
+						? "1 more item is linked that you can't see in InferOps."
+						: `${hidden} more items are linked that you can't see in InferOps.`}
+				</p>
+			) : null}
+			{unavailable > 0 ? (
+				<Alert variant="destructive">
+					<AlertTitle>
+						{unavailable === 1
+							? "1 linked item could not be checked in InferOps."
+							: `${unavailable} linked items could not be checked in InferOps.`}
+					</AlertTitle>
+					<AlertAction>
+						<Button variant="outline" size="sm" onClick={() => query.refetch()}>
+							Try again
+						</Button>
+					</AlertAction>
+				</Alert>
+			) : null}
+		</>
+	);
+
+	if (links.length === 0) {
 		return (
-			<DetailSheetEmpty
-				icon={FolderKanbanIcon}
-				title="No projects or work"
-				description="No projects or work refer to this record yet."
-			/>
+			<>
+				{hidden === 0 && unavailable === 0 ? (
+					<DetailSheetEmpty
+						icon={FolderKanbanIcon}
+						title="No projects or work"
+						description="No projects or work refer to this record yet."
+					/>
+				) : null}
+				{notShown}
+			</>
 		);
 	}
 
 	return (
 		<>
 			<SimpleTable variant="panel" columns={COLUMNS}>
-				{query.data.map((link) => (
+				{links.map((link) => (
 					<ExternalLinkRow
 						key={link.referenceId}
 						link={link}
@@ -121,6 +141,7 @@ export function ExternalLinksPanel({
 					/>
 				))}
 			</SimpleTable>
+			{notShown}
 
 			<RemoveExternalLink link={removing} onClose={() => setRemoving(null)} />
 		</>
@@ -134,22 +155,10 @@ function ExternalLinkRow({
 	link: ExternalLink;
 	onRemove: () => void;
 }) {
-	const trpc = useTRPC();
-	const title = linkTitle(link);
-
-	const resolved = useQuery({
-		...trpc.externalLinks.resolve.queryOptions({
-			referenceId: link.referenceId,
-		}),
-		staleTime: EXTERNAL_LINKS.resolve.staleMs,
-		retry: (failures, error) =>
-			!notAvailable(error) && failures < EXTERNAL_LINKS.resolve.retries,
-	});
-
 	return (
 		<SimpleTableRow>
 			<TableCell className="truncate py-2.5 pr-3 pl-0 font-medium">
-				{title}
+				{link.title}
 			</TableCell>
 			<TableCell className="truncate px-3 py-2.5 text-muted-foreground">
 				{SUBJECT_LABEL[link.subjectKind]}
@@ -158,35 +167,19 @@ function ExternalLinkRow({
 				<LocalDay date={link.createdAt} />
 			</TableCell>
 			<TableCell className="truncate px-3 py-2.5">
-				{resolved.isPending ? (
-					<Spinner />
-				) : resolved.isError ? (
-					notAvailable(resolved.error) ? (
-						<span className="text-muted-foreground">Not available to you</span>
-					) : (
-						<Button
-							variant="ghost"
-							size="sm"
-							onClick={() => resolved.refetch()}
-						>
-							Can't open. Try again
-						</Button>
-					)
-				) : (
-					<Link
-						variant="quiet"
-						href={resolved.data.href}
-						target="_blank"
-						rel="noopener noreferrer"
-					>
-						Open
-					</Link>
-				)}
+				<Link
+					variant="quiet"
+					href={link.href}
+					target="_blank"
+					rel="noopener noreferrer"
+				>
+					Open
+				</Link>
 			</TableCell>
 			<TableCell className="w-10 py-2.5">
 				<Button variant="ghost" size="icon-xs" onClick={onRemove}>
 					<Icon icon={Trash2Icon} />
-					<span className="sr-only">Remove link to {title}</span>
+					<span className="sr-only">Remove link to {link.title}</span>
 				</Button>
 			</TableCell>
 		</SimpleTableRow>
@@ -227,7 +220,7 @@ function RemoveExternalLink({
 			<AlertDialogContent>
 				<AlertDialogHeader>
 					<AlertDialogTitle>
-						Remove the link to {link ? linkTitle(link) : "this item"}?
+						Remove the link to {link ? link.title : "this item"}?
 					</AlertDialogTitle>
 					<AlertDialogDescription>
 						InferOps removes its reference first. Then the CRM removes the link

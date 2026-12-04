@@ -4,6 +4,7 @@ import {
 	Prisma as PrismaNamespace,
 } from "@crm/db";
 import {
+	ConflictException,
 	ForbiddenException,
 	Injectable,
 	Logger,
@@ -15,10 +16,12 @@ import {
 	EXTERNAL_LINK_SYSTEM,
 	type ExternalLink,
 	type ExternalLinkCreateInput,
+	type ExternalLinkList,
 	type ExternalLinkListInput,
 	type ExternalLinkObjectType,
 	inferopsRemoveAnswer,
 	inferopsResolveAnswer,
+	type VisibleExternalLink,
 } from "./external-links.contracts";
 import {
 	type InferopsCaller,
@@ -27,6 +30,20 @@ import {
 } from "./inferops-client";
 
 const REFUSED_BY_INFEROPS = new Set([403, 404]);
+
+const RESOLVE_BATCH = 8;
+
+const KEPT_BECAUSE = {
+	absent:
+		"InferOps has no such reference that you can see. The link was not removed here.",
+	"other-instance":
+		"The reference belongs to another InferOps instance. The link was not removed here.",
+} as const;
+
+type Resolution =
+	| { state: "visible"; link: VisibleExternalLink }
+	| { state: "hidden" }
+	| { state: "unavailable" };
 
 @Injectable()
 export class ExternalLinksService {
@@ -43,21 +60,24 @@ export class ExternalLinksService {
 	): Promise<{ externalLink: ExternalLink; created: boolean }> {
 		await this.requireService(caller);
 
-		const existing = await this.db.externalLink.findUnique({
-			where: { referenceId: input.referenceId },
-		});
-		if (existing) {
-			return { externalLink: this.serialize(existing), created: false };
-		}
-
 		if (!(await this.recordExists(input.objectType, input.objectId))) {
 			throw new NotFoundException(
 				`No ${input.objectType} with id ${input.objectId}.`,
 			);
 		}
 
-		try {
-			const row = await this.db.externalLink.create({
+		const outcome = await this.db.$transaction(async (tx) => {
+			await this.lockReference(tx, input.referenceId);
+			const removal = await tx.externalLinkRemoval.findUnique({
+				where: { referenceId: input.referenceId },
+			});
+			if (removal) return { kind: "removed" as const };
+			const existing = await tx.externalLink.findUnique({
+				where: { referenceId: input.referenceId },
+			});
+			if (existing)
+				return { kind: "row" as const, row: existing, created: false };
+			const row = await tx.externalLink.create({
 				data: {
 					objectType: input.objectType,
 					objectId: input.objectId,
@@ -66,30 +86,30 @@ export class ExternalLinksService {
 					subjectKind: input.subjectKind,
 					subjectId: input.subjectId,
 					address: input.address,
-					label: input.label ?? null,
 				},
 			});
+			return { kind: "row" as const, row, created: true };
+		});
+
+		if (outcome.kind === "removed") {
+			throw new ConflictException(
+				"InferOps removed this reference. The link is not created again.",
+			);
+		}
+		if (outcome.created) {
 			this.logger.log({
 				message: "External link created",
-				referenceId: row.referenceId,
-				objectType: row.objectType,
-				objectId: row.objectId,
-				subjectKind: row.subjectKind,
+				referenceId: outcome.row.referenceId,
+				objectType: outcome.row.objectType,
+				objectId: outcome.row.objectId,
+				subjectKind: outcome.row.subjectKind,
 				userId: caller.userId,
 			});
-			return { externalLink: this.serialize(row), created: true };
-		} catch (error) {
-			if (
-				error instanceof PrismaNamespace.PrismaClientKnownRequestError &&
-				error.code === "P2002"
-			) {
-				const row = await this.db.externalLink.findUniqueOrThrow({
-					where: { referenceId: input.referenceId },
-				});
-				return { externalLink: this.serialize(row), created: false };
-			}
-			throw error;
 		}
+		return {
+			externalLink: this.serialize(outcome.row),
+			created: outcome.created,
+		};
 	}
 
 	async removeReference(
@@ -97,59 +117,50 @@ export class ExternalLinksService {
 		referenceId: string,
 	): Promise<{ removed: boolean }> {
 		await this.requireService(caller);
-		const removed = await this.deleteLocal(referenceId, caller.userId, "none");
-		return { removed };
+		const row = await this.db.$transaction(async (tx) => {
+			await this.lockReference(tx, referenceId);
+			await tx.externalLinkRemoval.upsert({
+				where: { referenceId },
+				create: { referenceId },
+				update: {},
+			});
+			const found = await tx.externalLink.findUnique({
+				where: { referenceId },
+			});
+			if (found) await tx.externalLink.delete({ where: { referenceId } });
+			return found;
+		});
+		if (row) this.logRemoved(row, caller.userId, "none");
+		return { removed: row !== null };
 	}
 
-	async list(input: ExternalLinkListInput): Promise<ExternalLink[]> {
+	async list(
+		person: InferopsCaller,
+		input: ExternalLinkListInput,
+	): Promise<ExternalLinkList> {
 		const rows = await this.db.externalLink.findMany({
 			where: { objectType: input.objectType, objectId: input.objectId },
 			orderBy: [{ createdAt: "desc" }, { id: "desc" }],
 		});
-		return rows.map((row) => this.serialize(row));
-	}
-
-	async resolve(
-		person: InferopsCaller,
-		referenceId: string,
-	): Promise<{ href: string }> {
-		const link = await this.db.externalLink.findUnique({
-			where: { referenceId },
-			select: { address: true },
-		});
-		if (!link) {
-			throw new NotFoundException("This link is no longer in the CRM.");
-		}
-
-		const query = new URLSearchParams({
-			address: link.address,
-			destination: "page",
-		});
-		const response = await this.callInferops(
-			person,
-			`/resources/resolve?${query.toString()}`,
-			{ method: "GET" },
-			"InferOps can't open this link right now.",
-		);
-
-		if (REFUSED_BY_INFEROPS.has(response.status)) {
-			throw new NotFoundException("This is not available to you.");
-		}
-		if (!response.ok) {
-			throw new ServiceUnavailableException(
-				`InferOps could not open this link (${response.status}).`,
+		const resolutions: Resolution[] = [];
+		for (let i = 0; i < rows.length; i += RESOLVE_BATCH) {
+			resolutions.push(
+				...(await Promise.all(
+					rows
+						.slice(i, i + RESOLVE_BATCH)
+						.map((row) => this.resolveFor(person, row)),
+				)),
 			);
 		}
-
-		const answer = inferopsResolveAnswer.safeParse(
-			await response.json().catch(() => null),
-		);
-		if (!answer.success) {
-			throw new ServiceUnavailableException(
-				"InferOps answered with a link the CRM can't open.",
-			);
+		const links: VisibleExternalLink[] = [];
+		let hidden = 0;
+		let unavailable = 0;
+		for (const resolution of resolutions) {
+			if (resolution.state === "visible") links.push(resolution.link);
+			else if (resolution.state === "hidden") hidden += 1;
+			else unavailable += 1;
 		}
-		return { href: answer.data.href };
+		return { links, hidden, unavailable };
 	}
 
 	async remove(
@@ -174,6 +185,11 @@ export class ExternalLinksService {
 			},
 			"InferOps can't be reached. The link was not removed.",
 		);
+		if (!response) {
+			throw new ServiceUnavailableException(
+				"InferOps is not connected to this CRM. Nothing was changed.",
+			);
+		}
 
 		if (REFUSED_BY_INFEROPS.has(response.status)) {
 			throw new ForbiddenException("You can't remove this link in InferOps.");
@@ -192,13 +208,68 @@ export class ExternalLinksService {
 				"InferOps answered in a shape the CRM can't read. The link was not removed here.",
 			);
 		}
+		const { outcome, backLink } = answer.data;
+		if (outcome === "absent" || outcome === "other-instance") {
+			throw new ConflictException(KEPT_BECAUSE[outcome]);
+		}
 
-		const removedHere = await this.deleteLocal(
-			referenceId,
-			person.userId,
-			answer.data.backLink,
+		const row = await this.db.$transaction(async (tx) => {
+			await this.lockReference(tx, referenceId);
+			await tx.externalLinkRemoval.upsert({
+				where: { referenceId },
+				create: { referenceId },
+				update: {},
+			});
+			const found = await tx.externalLink.findUnique({
+				where: { referenceId },
+			});
+			if (found) await tx.externalLink.delete({ where: { referenceId } });
+			return found;
+		});
+		if (row) this.logRemoved(row, person.userId, backLink);
+		return { removed: true };
+	}
+
+	private async resolveFor(
+		person: InferopsCaller,
+		row: ExternalLinkRow,
+	): Promise<Resolution> {
+		const query = new URLSearchParams({
+			address: row.address,
+			destination: "page",
+		});
+		let response: Response | null;
+		try {
+			response = await this.inferops.requestAs(
+				person,
+				`/resources/resolve?${query.toString()}`,
+				{ method: "GET" },
+			);
+		} catch (error) {
+			this.logger.warn({
+				message: "InferOps request failed",
+				path: "/resources/resolve",
+				error: error instanceof Error ? error.message : String(error),
+			});
+			return { state: "unavailable" };
+		}
+		if (!response) return { state: "unavailable" };
+		if (REFUSED_BY_INFEROPS.has(response.status)) return { state: "hidden" };
+		if (!response.ok) return { state: "unavailable" };
+		const answer = inferopsResolveAnswer.safeParse(
+			await response.json().catch(() => null),
 		);
-		return { removed: answer.data.removed || removedHere };
+		if (!answer.success) return { state: "unavailable" };
+		return {
+			state: "visible",
+			link: {
+				referenceId: row.referenceId,
+				subjectKind: row.subjectKind,
+				title: answer.data.descriptor.label,
+				href: answer.data.href,
+				createdAt: row.createdAt.toISOString(),
+			},
+		};
 	}
 
 	private async callInferops(
@@ -206,7 +277,7 @@ export class ExternalLinksService {
 		path: string,
 		init: RequestInit,
 		unreachable: string,
-	): Promise<Response> {
+	): Promise<Response | null> {
 		let response: Response | null;
 		try {
 			response = await this.inferops.requestAs(person, path, init);
@@ -218,41 +289,25 @@ export class ExternalLinksService {
 			});
 			throw new ServiceUnavailableException(unreachable);
 		}
-		if (!response) {
-			throw new ServiceUnavailableException(
-				"InferOps is not connected to this CRM. Nothing was changed.",
-			);
-		}
 		return response;
 	}
 
-	private async deleteLocal(
+	private async lockReference(
+		tx: PrismaNamespace.TransactionClient,
 		referenceId: string,
-		userId: string,
-		backLink: string,
-	): Promise<boolean> {
-		try {
-			const row = await this.db.externalLink.delete({
-				where: { referenceId },
-			});
-			this.logger.log({
-				message: "External link removed",
-				referenceId,
-				objectType: row.objectType,
-				objectId: row.objectId,
-				backLink,
-				userId,
-			});
-			return true;
-		} catch (error) {
-			if (
-				error instanceof PrismaNamespace.PrismaClientKnownRequestError &&
-				error.code === "P2025"
-			) {
-				return false;
-			}
-			throw error;
-		}
+	): Promise<void> {
+		await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`externalLink:${referenceId}`}, 0))`;
+	}
+
+	private logRemoved(row: ExternalLinkRow, userId: string, backLink: string) {
+		this.logger.log({
+			message: "External link removed",
+			referenceId: row.referenceId,
+			objectType: row.objectType,
+			objectId: row.objectId,
+			backLink,
+			userId,
+		});
 	}
 
 	private async requireService(caller: InferopsCaller): Promise<void> {
@@ -288,7 +343,6 @@ export class ExternalLinksService {
 			subjectKind: row.subjectKind,
 			subjectId: row.subjectId,
 			address: row.address,
-			label: row.label,
 			createdAt: row.createdAt.toISOString(),
 		};
 	}

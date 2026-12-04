@@ -31,8 +31,8 @@ export const externalLinkCreateInput = z
 		address: z.string().trim().max(500).regex(inferopsAddress, {
 			message: "The address is not an InferOps project resource address.",
 		}),
-		label: z.string().trim().max(200).nullish(),
 	})
+	.strict()
 	.superRefine((input, ctx) => {
 		const segment = inferopsAddress.exec(input.address)?.[1];
 		const allowed: readonly string[] = ADDRESS_SEGMENTS[input.subjectKind];
@@ -67,7 +67,6 @@ export const externalLinkOutput = z.object({
 	subjectKind: externalLinkSubjectKind,
 	subjectId: z.string(),
 	address: z.string(),
-	label: z.string().nullable(),
 	createdAt: z.string(),
 });
 
@@ -80,18 +79,41 @@ export const externalLinkCreateOutput = z.object({
 
 export const externalLinkRemoveOutput = z.object({ removed: z.boolean() });
 
-export const externalLinkListOutput = z.array(externalLinkOutput);
-
-export const externalLinkResolveOutput = z.object({ href: z.string() });
-
 const webHref = z.url({ protocol: /^https?$/ });
+
+export const visibleExternalLink = z.object({
+	referenceId: z.string(),
+	subjectKind: externalLinkSubjectKind,
+	title: z.string(),
+	href: webHref,
+	createdAt: z.string(),
+});
+
+export type VisibleExternalLink = z.infer<typeof visibleExternalLink>;
+
+export const externalLinkListOutput = z.object({
+	links: z.array(visibleExternalLink),
+	hidden: z.number().int().nonnegative(),
+	unavailable: z.number().int().nonnegative(),
+});
+
+export type ExternalLinkList = z.infer<typeof externalLinkListOutput>;
 
 export const inferopsResolveAnswer = z.object({
 	v: z.literal(1),
+	descriptor: z.object({ label: z.string().min(1).max(200) }),
 	href: webHref,
 });
+
+export const inferopsRemoveOutcome = z.enum([
+	"removed",
+	"gone",
+	"absent",
+	"other-instance",
+]);
 
 export const inferopsRemoveAnswer = z.object({
 	removed: z.boolean(),
 	backLink: z.enum(["written", "removed", "failed", "none"]),
+	outcome: inferopsRemoveOutcome,
 });

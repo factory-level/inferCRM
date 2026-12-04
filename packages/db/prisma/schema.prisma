@@ -1749,9 +1749,15 @@ model ExternalLink {
   subjectKind ExternalLinkSubjectKind
   subjectId   String
   address     String
-  label       String?
   createdAt   DateTime                @default(now())
 
   @@index([objectType, objectId])
   @@map("externalLink")
+}
+
+model ExternalLinkRemoval {
+  referenceId String   @id
+  removedAt   DateTime @default(now())
+
+  @@map("externalLinkRemoval")
 }
