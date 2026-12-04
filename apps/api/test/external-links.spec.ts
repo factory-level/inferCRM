@@ -154,6 +154,20 @@ describe("InferOps writes a reference", () => {
 		expect(parsed.success).toBe(false);
 	});
 
+	it("accepts a work item addressed by its project, as InferOps sends it", () => {
+		const subjectId = randomUUID();
+		const parsed = externalLinkCreateInput.safeParse({
+			objectType: "company",
+			objectId: "c1",
+			referenceId: randomUUID(),
+			subjectKind: "work_item",
+			subjectId,
+			address: `inferops://acme.ops/project/project/${randomUUID()}`,
+		});
+
+		expect(parsed.success).toBe(true);
+	});
+
 	it("removes once and answers removed:false after", async () => {
 		const input = linkInput();
 		await links.create(service, input);

@@ -12,11 +12,11 @@ export const externalLinkSubjectKind = z.enum([
 ]);
 export type ExternalLinkSubjectKind = z.infer<typeof externalLinkSubjectKind>;
 
-const ADDRESS_SEGMENT = {
-	project: "project",
-	work_item: "issue",
-	location: "location",
-} as const satisfies Record<ExternalLinkSubjectKind, string>;
+const ADDRESS_SEGMENTS = {
+	project: ["project"],
+	work_item: ["issue", "project"],
+	location: ["location"],
+} as const satisfies Record<ExternalLinkSubjectKind, readonly string[]>;
 
 const inferopsAddress =
 	/^inferops:\/\/[^/\s.]+\.[^/\s]+\/project\/(project|issue|location)\/[^/\s]+$/;
@@ -35,7 +35,8 @@ export const externalLinkCreateInput = z
 	})
 	.superRefine((input, ctx) => {
 		const segment = inferopsAddress.exec(input.address)?.[1];
-		if (segment && segment !== ADDRESS_SEGMENT[input.subjectKind]) {
+		const allowed: readonly string[] = ADDRESS_SEGMENTS[input.subjectKind];
+		if (segment && !allowed.includes(segment)) {
 			ctx.addIssue({
 				code: "custom",
 				path: ["address"],
