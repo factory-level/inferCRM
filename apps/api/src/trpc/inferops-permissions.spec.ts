@@ -152,13 +152,10 @@ test("instance management and owner selectors require their declared central gra
 
 describe("external links", () => {
 	test.each(["owner", "admin", "member", "viewer"])(
-		"%s can list, open and ask InferOps to remove a link",
+		"%s can list and ask InferOps to remove a link",
 		(role) => {
 			expect(
 				canUseInferopsProcedure(role, "externalLinks.list", "query", reads),
-			).toBe(true);
-			expect(
-				canUseInferopsProcedure(role, "externalLinks.resolve", "query", reads),
 			).toBe(true);
 			expect(
 				canUseInferopsProcedure(

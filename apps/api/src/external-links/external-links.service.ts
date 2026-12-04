@@ -13,6 +13,7 @@ import {
 } from "@nestjs/common";
 import { InjectDatabase } from "../database/database.constants";
 import {
+	canonicalReferenceId,
 	EXTERNAL_LINK_SYSTEM,
 	type ExternalLink,
 	type ExternalLinkCreateInput,
@@ -56,9 +57,13 @@ export class ExternalLinksService {
 
 	async create(
 		caller: InferopsCaller,
-		input: ExternalLinkCreateInput,
+		raw: ExternalLinkCreateInput,
 	): Promise<{ externalLink: ExternalLink; created: boolean }> {
 		await this.requireService(caller);
+		const input = {
+			...raw,
+			referenceId: canonicalReferenceId(raw.referenceId),
+		};
 
 		if (!(await this.recordExists(input.objectType, input.objectId))) {
 			throw new NotFoundException(
@@ -114,9 +119,10 @@ export class ExternalLinksService {
 
 	async removeReference(
 		caller: InferopsCaller,
-		referenceId: string,
+		rawReferenceId: string,
 	): Promise<{ removed: boolean }> {
 		await this.requireService(caller);
+		const referenceId = canonicalReferenceId(rawReferenceId);
 		const row = await this.db.$transaction(async (tx) => {
 			await this.lockReference(tx, referenceId);
 			await tx.externalLinkRemoval.upsert({
@@ -165,8 +171,9 @@ export class ExternalLinksService {
 
 	async remove(
 		person: InferopsCaller,
-		referenceId: string,
+		rawReferenceId: string,
 	): Promise<{ removed: boolean }> {
+		const referenceId = canonicalReferenceId(rawReferenceId);
 		const link = await this.db.externalLink.findUnique({
 			where: { referenceId },
 			select: { id: true },

@@ -37,7 +37,7 @@ const links = new ExternalLinksService(db, inferops);
 
 let companyId: string;
 
-function linkInput(referenceId = randomUUID()) {
+function linkInput(referenceId: string = randomUUID()) {
 	const subjectId = randomUUID();
 	return externalLinkCreateInput.parse({
 		objectType: "company",
@@ -185,6 +185,63 @@ describe("InferOps writes a reference", () => {
 			label: "12 Harbour Road",
 		});
 		expect(parsed.success).toBe(false);
+	});
+
+	it.each([
+		["uppercase removal, then a lowercase create", "upper", "lower"],
+		["lowercase removal, then an uppercase create", "lower", "upper"],
+	])(
+		"treats ids that differ only in case as one: %s ends with no link",
+		async (_name, removeCase, createCase) => {
+			const input = linkInput();
+			const spell = (id: string, c: string) =>
+				c === "upper" ? id.toUpperCase() : id.toLowerCase();
+			await links.removeReference(
+				service,
+				spell(input.referenceId, removeCase),
+			);
+
+			await expect(
+				links.create(service, {
+					...input,
+					referenceId: spell(input.referenceId, createCase),
+				}),
+			).rejects.toMatchObject({ status: 409 });
+			expect(
+				await db.externalLink.count({
+					where: {
+						referenceId: { equals: input.referenceId, mode: "insensitive" },
+					},
+				}),
+			).toBe(0);
+		},
+	);
+
+	it("removes a link created in one case by its id in the other", async () => {
+		const input = linkInput();
+		await links.create(service, {
+			...input,
+			referenceId: input.referenceId.toUpperCase(),
+		});
+
+		const result = await links.removeReference(service, input.referenceId);
+
+		expect(result.removed).toBe(true);
+		expect(
+			await db.externalLink.count({
+				where: {
+					referenceId: { equals: input.referenceId, mode: "insensitive" },
+				},
+			}),
+		).toBe(0);
+	});
+
+	it("writes the reference id in lowercase", () => {
+		const id = randomUUID();
+		const parsed = externalLinkCreateInput.parse({
+			...linkInput(id.toUpperCase()),
+		});
+		expect(parsed.referenceId).toBe(id);
 	});
 
 	it("refuses a create that arrives after its removal, and the link stays gone", async () => {

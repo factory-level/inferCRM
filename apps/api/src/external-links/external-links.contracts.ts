@@ -18,6 +18,10 @@ const ADDRESS_SEGMENTS = {
 	location: ["location"],
 } as const satisfies Record<ExternalLinkSubjectKind, readonly string[]>;
 
+export const canonicalReferenceId = (id: string) => id.toLowerCase();
+
+const referenceId = z.guid().transform(canonicalReferenceId);
+
 const inferopsAddress =
 	/^inferops:\/\/[^/\s.]+\.[^/\s]+\/project\/(project|issue|location)\/[^/\s]+$/;
 
@@ -25,7 +29,7 @@ export const externalLinkCreateInput = z
 	.object({
 		objectType: externalLinkObjectType,
 		objectId: z.string().trim().min(1).max(200),
-		referenceId: z.guid(),
+		referenceId,
 		subjectKind: externalLinkSubjectKind,
 		subjectId: z.guid(),
 		address: z.string().trim().max(500).regex(inferopsAddress, {
@@ -47,9 +51,7 @@ export const externalLinkCreateInput = z
 
 export type ExternalLinkCreateInput = z.infer<typeof externalLinkCreateInput>;
 
-export const externalLinkReferenceInput = z.object({
-	referenceId: z.guid(),
-});
+export const externalLinkReferenceInput = z.object({ referenceId });
 
 export const externalLinkListInput = z.object({
 	objectType: externalLinkObjectType,

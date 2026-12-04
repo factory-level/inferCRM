@@ -41,7 +41,6 @@ const queries = new Set([
 	"microsoft.status",
 	"slack.status",
 	"externalLinks.list",
-	"externalLinks.resolve",
 ]);
 const inferopsDecidedMutations = new Set(["externalLinks.remove"]);
 const mutations = new Map<string, InferopsCrmPermission>(
