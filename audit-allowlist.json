@@ -230,18 +230,6 @@
 			"runtimeIn": ["agent"],
 			"inInferOpsInstance": false,
 			"reason": "Runtime only in the agent (the MCP SDK's ajv), which an InferOps instance doesn't run; in @crm/db only through prisma's dev tooling. Tracked for upgrade."
-		},
-		{
-			"id": "GHSA-474x-hrwr-fgx4",
-			"advisory": 1246029,
-			"package": "fast-xml-parser",
-			"vulnerable": "<=5.11.2",
-			"severity": "low",
-			"title": "fast-xml-parser: Quadratic CPU consumption scanning unterminated stop-node tags",
-			"kind": "runtime",
-			"runtimeIn": ["@crm/auth"],
-			"inInferOpsInstance": true,
-			"reason": "Reached through @better-auth/sso in @crm/auth, which the API loads; the instance offers no SSO provider. Tracked with the better-auth upgrade."
 		}
 	]
 }

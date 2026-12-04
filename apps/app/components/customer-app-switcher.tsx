@@ -1,6 +1,5 @@
 "use client";
 
-import Apps from "@carbon/icons-react/es/Apps";
 import { Button } from "@crm/ui/components/button";
 import {
 	Dialog,
@@ -15,6 +14,7 @@ import {
 	TooltipContent,
 	TooltipTrigger,
 } from "@crm/ui/components/tooltip";
+import { LayoutGridIcon } from "lucide-react";
 import Image from "next/image";
 import { useHydrated } from "@/lib/use-hydrated";
 
@@ -53,7 +53,7 @@ export function CustomerAppSwitcher({ apps }: { apps: CustomerApps }) {
 				<TooltipTrigger asChild>
 					<DialogTrigger asChild>
 						<Button variant="ghost" disabled={!hydrated} aria-label="Apps">
-							<Apps />
+							<LayoutGridIcon />
 							<span className="hidden md:inline">Apps</span>
 						</Button>
 					</DialogTrigger>
