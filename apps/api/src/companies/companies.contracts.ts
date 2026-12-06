@@ -4,6 +4,7 @@ import {
 	type CompanyImportInput,
 	companyImportInput as sharedCompanyImportInput,
 } from "@crm/validation/company-import";
+import { customerContactSectionsOutput } from "@crm/validation/customer-contacts";
 import { z } from "zod";
 import { bulkIdsInput } from "../crm/bulk";
 import { fieldEntity, recordFieldValues } from "../fields/fields.contracts";
@@ -210,6 +211,7 @@ export const companyDetailOutput = z.object({
 	source: companyRecordSource,
 	owner: ownerSummaryOutput.nullable(),
 	contacts: z.array(companyDetailContactOutput),
+	contactSections: customerContactSectionsOutput,
 	fields: z.array(companyRecordFieldOutput),
 	queued: z.boolean(),
 	createdAt: z.string(),

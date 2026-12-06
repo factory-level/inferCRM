@@ -225,7 +225,7 @@ function CreateContactForm({ companyId }: { companyId?: string }) {
 					</Field>
 
 					<Field>
-						<FieldLabel htmlFor="create-contact-company">Company</FieldLabel>
+						<FieldLabel htmlFor="create-contact-company">Customer</FieldLabel>
 						<CompanyPicker
 							id="create-contact-company"
 							value={company}

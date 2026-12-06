@@ -1,4 +1,5 @@
 import { validateInferopsSession } from "@crm/auth/inferops";
+import { canUseInferopsProcedure } from "@crm/auth/inferops-procedures";
 import { Injectable } from "@nestjs/common";
 import { TRPCError } from "@trpc/server";
 import type {
@@ -9,7 +10,6 @@ import type {
 import { withInferopsAuthority } from "../../auth/inferops-authority";
 import { setRequestUserId } from "../../logging/request-context";
 import type { AuthedTrpcContext, BaseTrpcContext } from "../context.types";
-import { canUseInferopsProcedure } from "../inferops-permissions";
 
 @Injectable()
 export class AuthMiddleware implements TRPCMiddleware {

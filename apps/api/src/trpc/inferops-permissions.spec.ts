@@ -3,7 +3,7 @@ import {
 	type InferopsCrmDecisions,
 	inferopsCrmPermissions,
 } from "@crm/auth/inferops-permissions";
-import { canUseInferopsProcedure } from "./inferops-permissions";
+import { canUseInferopsProcedure } from "@crm/auth/inferops-procedures";
 
 const decisions = (
 	allow: (permission: string) => boolean,
@@ -25,6 +25,8 @@ describe("central CRM operation grants", () => {
 				"search.quick",
 				"dashboard.summary",
 				"workspace.identity",
+				"companies.contacts",
+				"contactGroups.list",
 			])
 				expect(canUseInferopsProcedure(role, path, "query", reads)).toBe(true);
 		},
@@ -58,6 +60,12 @@ describe("central CRM operation grants", () => {
 		["deals.bulkArchive", "crm-deal:archive"],
 		["deals.attachContact", "crm-deal:update"],
 		["contacts.bulkSetCompany", "crm-contact:update"],
+		["companies.linkContact", "crm-company:update"],
+		["companies.setContactGroup", "crm-company:update"],
+		["companies.unlinkContact", "crm-company:update"],
+		["contactGroups.create", "crm:manage"],
+		["contactGroups.update", "crm:manage"],
+		["contactGroups.remove", "crm:manage"],
 	])("%s intersects the exact central write decision", (path, permission) => {
 		expect(canUseInferopsProcedure("owner", path, "mutation", all)).toBe(true);
 		expect(

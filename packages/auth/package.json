@@ -12,6 +12,7 @@
 		"./env": "./src/env.ts",
 		"./inferops": "./src/inferops.ts",
 		"./inferops-permissions": "./src/inferops-permissions.ts",
+		"./inferops-procedures": "./src/inferops-procedures.ts",
 		"./key-route-guard": "./src/key-route-guard.ts",
 		"./mcp-crypto": "./src/mcp-crypto.ts",
 		"./mcp-config": "./src/mcp-config.ts",

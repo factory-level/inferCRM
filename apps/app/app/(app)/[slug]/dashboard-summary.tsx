@@ -75,7 +75,7 @@ const ACTIVITY_COLUMNS: SimpleTableColumn[] = [
 	{ id: "activity", header: "Activity" },
 	{
 		id: "company",
-		header: "Company",
+		header: "Customer",
 		width: "w-44",
 		className: COMPANY_CELL,
 	},

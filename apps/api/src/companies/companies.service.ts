@@ -5,6 +5,10 @@ import {
 	Prisma as PrismaNamespace,
 	RecordSource,
 } from "@crm/db";
+import {
+	isLinkedToCustomer,
+	listCustomerContacts,
+} from "@crm/db/customer-contacts";
 import { OPEN_DEAL_STAGES } from "@crm/db/deal-stage";
 import type { FieldDefinitionWithOptions } from "@crm/db/fields";
 import { lockIdempotencyKey, lockIdempotencyKeys } from "@crm/db/idempotency";
@@ -65,7 +69,7 @@ const SORTABLE: OrderByColumns<Prisma.CompanyOrderByWithRelationInput> = {
 	domain: (dir) => ({ domain: dir }),
 	industry: (dir) => ({ industry: dir }),
 	createdAt: (dir) => ({ createdAt: dir }),
-	contacts: (dir) => ({ contacts: { _count: dir } }),
+	contacts: (dir) => ({ customerOf: { _count: dir } }),
 	deals: (dir) => ({ deals: { _count: dir } }),
 	owner: (dir) => ({ owner: { name: dir } }),
 	lastActivity: (dir) => ({ lastActivityAt: { sort: dir, nulls: "last" } }),
@@ -114,7 +118,7 @@ export class CompaniesService {
 					owner: { select: OWNER_SELECT },
 					_count: {
 						select: {
-							contacts: true,
+							customerOf: true,
 							deals: { where: { stage: { in: [...OPEN_DEAL_STAGES] } } },
 						},
 					},
@@ -148,7 +152,7 @@ export class CompaniesService {
 				queued: queued.has(row.id),
 				source: row.source,
 				owner: row.owner,
-				contactCount: row._count.contacts,
+				contactCount: row._count.customerOf,
 				openDealCount: row._count.deals,
 				lastActivityAt: row.lastActivityAt?.toISOString() ?? null,
 				createdAt: row.createdAt.toISOString(),
@@ -276,6 +280,7 @@ export class CompaniesService {
 			...rest,
 			fields: await this.fields.valuesFor("COMPANY", id),
 			queued: await this.queue.isQueued({ companyId: id }),
+			contactSections: await listCustomerContacts(this.db, id),
 			createdAt: createdAt.toISOString(),
 			archivedAt: archivedAt?.toISOString() ?? null,
 			enrichedAt: enrichedAt?.toISOString() ?? null,
@@ -762,26 +767,32 @@ export class CompaniesService {
 	}
 
 	async setPrimaryContact(companyId: string, contactId: string | null) {
-		if (contactId) {
-			const contact = await this.db.contact.findUnique({
-				where: { id: contactId },
-				select: { companyId: true },
-			});
-			if (!contact) {
-				throw new NotFoundException(`No contact with id ${contactId}.`);
-			}
-			if (contact.companyId !== companyId) {
-				throw new BadRequestException(
-					"That contact does not work at this company.",
-				);
-			}
-		}
-
 		try {
-			return await this.db.company.update({
-				where: { id: companyId },
-				data: { primaryContactId: contactId },
-				select: { id: true, primaryContactId: true },
+			return await this.db.$transaction(async (tx) => {
+				await tx.$queryRaw`SELECT "id" FROM "company" WHERE "id" = ${companyId} FOR NO KEY UPDATE`;
+				if (contactId) {
+					await tx.$queryRaw`SELECT "id" FROM "contact" WHERE "id" = ${contactId} FOR NO KEY UPDATE`;
+					const contact = await tx.contact.findUnique({
+						where: { id: contactId },
+						select: { companyId: true },
+					});
+					if (!contact) {
+						throw new NotFoundException(`No contact with id ${contactId}.`);
+					}
+					if (
+						contact.companyId !== companyId &&
+						!(await isLinkedToCustomer(tx, companyId, contactId))
+					) {
+						throw new BadRequestException(
+							"That contact does not work at this company and is not linked to it.",
+						);
+					}
+				}
+				return tx.company.update({
+					where: { id: companyId },
+					data: { primaryContactId: contactId },
+					select: { id: true, primaryContactId: true },
+				});
 			});
 		} catch (error) {
 			throw this.translate(error, companyId);

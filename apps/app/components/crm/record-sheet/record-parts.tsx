@@ -25,7 +25,7 @@ import {
 } from "./record-stack";
 
 const KIND_LABEL = {
-	company: "Company",
+	company: "Customer",
 	contact: "Contact",
 	deal: "Deal",
 } satisfies Record<RecordKind, string>;

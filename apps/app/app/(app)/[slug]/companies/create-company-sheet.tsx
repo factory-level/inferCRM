@@ -46,7 +46,7 @@ function AddButton(props: ComponentProps<typeof Button>) {
 	return (
 		<Button {...props}>
 			<Icon icon={PlusIcon} data-icon="inline-start" />
-			New company
+			New customer
 		</Button>
 	);
 }
@@ -111,7 +111,7 @@ function CreateCompanyForm() {
 			</SheetTrigger>
 			<FormSheetContent side="right">
 				<SheetHeader>
-					<SheetTitle>New company</SheetTitle>
+					<SheetTitle>New customer</SheetTitle>
 					<SheetDescription>
 						Give it a name and a domain. The agent fills in the logo,
 						description, industry, address and socials.
@@ -199,7 +199,7 @@ function CreateCompanyForm() {
 						disabled={create.isPending}
 					>
 						{create.isPending ? <Spinner data-icon="inline-start" /> : null}
-						Add company
+						Add customer
 					</Button>
 				</FormSheetFooter>
 			</FormSheetContent>

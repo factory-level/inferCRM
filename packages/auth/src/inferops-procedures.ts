@@ -1,7 +1,7 @@
 import type {
 	InferopsCrmDecisions,
 	InferopsCrmPermission,
-} from "@crm/auth/inferops-permissions";
+} from "./inferops-permissions";
 
 const relationshipReads: readonly InferopsCrmPermission[] = [
 	"crm-company:read",
@@ -16,6 +16,8 @@ const queries = new Set([
 	"companies.list",
 	"companies.byId",
 	"companies.options",
+	"companies.contacts",
+	"contactGroups.list",
 	"contacts.list",
 	"contacts.byId",
 	"deals.list",
@@ -65,6 +67,12 @@ const mutations = new Map<string, InferopsCrmPermission>(
 		"companies.bulkRestore": "crm-company:update",
 		"companies.bulkAssignOwner": "crm-company:update",
 		"companies.setPrimaryContact": "crm-company:update",
+		"companies.linkContact": "crm-company:update",
+		"companies.setContactGroup": "crm-company:update",
+		"companies.unlinkContact": "crm-company:update",
+		"contactGroups.create": "crm:manage",
+		"contactGroups.update": "crm:manage",
+		"contactGroups.remove": "crm:manage",
 		"contacts.create": "crm-contact:create",
 		"contacts.update": "crm-contact:update",
 		"contacts.archive": "crm-contact:archive",
@@ -116,4 +124,29 @@ export function canUseInferopsProcedure(
 		return false;
 	const permission = mutations.get(path);
 	return permission !== undefined && permissions[permission] === true;
+}
+
+export const AGENT_CRM_PROCEDURES = {
+	"companies.contacts": "query",
+	"contactGroups.list": "query",
+	"companies.linkContact": "mutation",
+	"companies.setContactGroup": "mutation",
+	"companies.unlinkContact": "mutation",
+} as const;
+
+export type AgentCrmProcedure = keyof typeof AGENT_CRM_PROCEDURES;
+
+export function agentCrmProceduresAllowed(
+	role: string,
+	permissions: InferopsCrmDecisions,
+): AgentCrmProcedure[] {
+	return (Object.keys(AGENT_CRM_PROCEDURES) as AgentCrmProcedure[]).filter(
+		(path) =>
+			canUseInferopsProcedure(
+				role,
+				path,
+				AGENT_CRM_PROCEDURES[path],
+				permissions,
+			),
+	);
 }

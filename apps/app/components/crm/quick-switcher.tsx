@@ -42,7 +42,7 @@ import { useWorkspaceSlug, useWorkspaceUrl } from "@/lib/use-workspace-url";
 type RecordKind = RecentRecord["kind"];
 
 const KINDS = {
-	company: { group: "Companies", noun: "companies", list: "/companies" },
+	company: { group: "Customers", noun: "customers", list: "/companies" },
 	contact: { group: "Contacts", noun: "contacts", list: "/contacts" },
 	deal: { group: "Deals", noun: "deals", list: "/deals" },
 } as const satisfies Record<
@@ -77,10 +77,10 @@ const PAGES: Destination[] = [
 	},
 	{
 		id: "companies",
-		label: "Companies",
+		label: "Customers",
 		href: "/companies",
 		icon: Building2Icon,
-		keywords: ["accounts", "organizations"],
+		keywords: ["companies", "accounts", "organizations"],
 	},
 	{
 		id: "contacts",
@@ -114,7 +114,7 @@ const PAGES: Destination[] = [
 const CREATE: Destination[] = [
 	{
 		id: "new-company",
-		label: "New company",
+		label: "New customer",
 		href: `/companies?${SEARCH_PARAM.dialog.create}=true`,
 		icon: PlusIcon,
 		keywords: ["add", "create", "account"],

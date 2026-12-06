@@ -21,7 +21,7 @@ export function CompanyPicker({
 	id,
 	value,
 	onValueChange,
-	placeholder = "Choose a company",
+	placeholder = "Choose a customer",
 	none,
 	selected,
 	disabled,
@@ -84,8 +84,8 @@ export function CompanyPicker({
 			selectedOption={current}
 			disabled={disabled}
 			placeholder={placeholder}
-			searchPlaceholder="Search companies…"
-			empty={companies.isFetching ? "Searching…" : "No company matches."}
+			searchPlaceholder="Search customers…"
+			empty={companies.isFetching ? "Searching…" : "No customer matches."}
 			search={text}
 			onSearchChange={setText}
 			stale={stale}
@@ -130,7 +130,7 @@ export function CompanyMenuSearch({
 			/>
 			<CommandList>
 				<CommandEmpty>
-					{companies.isFetching ? "Searching…" : "No company matches."}
+					{companies.isFetching ? "Searching…" : "No customer matches."}
 				</CommandEmpty>
 				<CommandGroup>
 					{none && !query.trim() ? (
@@ -164,7 +164,7 @@ export function CompanyMenuSearch({
 }
 
 export function InlineCompanyField({
-	label = "Company",
+	label = "Customer",
 	value,
 	onSave,
 	saving = false,
