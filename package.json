@@ -53,7 +53,7 @@
 		"fast-xml-parser": "5.12.1",
 		"ws": "8.23.0",
 		"body-parser": "2.4.0",
-		"cross-spawn": "7.1.0",
+		"cross-spawn": "7.1.1",
 		"hono": "4.13.16",
 		"@hono/node-server": "2.1.6",
 		"eve>undici": "8.12.2",
