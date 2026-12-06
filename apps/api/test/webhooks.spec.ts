@@ -69,6 +69,7 @@ function dealCreated(dealId: string): CrmEventInput {
 		occurredAt: new Date("2026-12-06T12:00:00.000Z"),
 		data: {
 			companyId: "company",
+			revision: 1,
 			stageId: DEFAULT_STAGE_IDS.demoBooked,
 			pipelineId: DEFAULT_PIPELINE_ID,
 			outcome: "OPEN",
@@ -94,7 +95,7 @@ async function settled(dealId: string, count: number) {
 		const rows = await deliveriesFor(dealId);
 		if (
 			rows.length === count &&
-			rows.every((row) => row.status !== "PENDING")
+			rows.every((row) => row.status === "DELIVERED" || row.status === "FAILED")
 		) {
 			return rows;
 		}
@@ -177,6 +178,7 @@ describe("InferOps webhook payload", () => {
 				occurredAt: new Date("2026-12-06T12:00:00.000Z"),
 				data: {
 					companyId: "company-1",
+					revision: 3,
 					from: DEFAULT_STAGE_IDS.contractSent,
 					to: DEFAULT_STAGE_IDS.closedLost,
 					pipelineId: DEFAULT_PIPELINE_ID,
@@ -191,6 +193,7 @@ describe("InferOps webhook payload", () => {
 			occurredAt: "2026-12-06T12:00:00.000Z",
 			data: {
 				dealId: "deal-1",
+				dealRevision: 3,
 				pipelineId: DEFAULT_PIPELINE_ID,
 				stageId: DEFAULT_STAGE_IDS.closedLost,
 				outcome: "lost",
@@ -226,6 +229,7 @@ describe("InferOps webhook without configuration", () => {
 			delivered: 0,
 			retrying: 0,
 			failed: 0,
+			superseded: 0,
 		});
 	});
 
@@ -255,6 +259,7 @@ describe("InferOps webhook delivery", () => {
 				delivered: 1,
 				retrying: 0,
 				failed: 0,
+				superseded: 0,
 			});
 
 			const [request] = target.received;
@@ -277,6 +282,7 @@ describe("InferOps webhook delivery", () => {
 				occurredAt: "2026-12-06T12:00:00.000Z",
 				data: {
 					dealId,
+					dealRevision: 1,
 					pipelineId: DEFAULT_PIPELINE_ID,
 					stageId: DEFAULT_STAGE_IDS.demoBooked,
 					outcome: "open",
@@ -311,6 +317,7 @@ describe("InferOps webhook delivery", () => {
 				delivered: 0,
 				retrying: 1,
 				failed: 0,
+				superseded: 0,
 			});
 			const waiting = await db.webhookDelivery.findUniqueOrThrow({
 				where: { id: deliveryId },
@@ -339,6 +346,7 @@ describe("InferOps webhook delivery", () => {
 				delivered: 0,
 				retrying: 0,
 				failed: 1,
+				superseded: 0,
 			});
 			const failed = await db.webhookDelivery.findUniqueOrThrow({
 				where: { id: deliveryId },
@@ -368,6 +376,107 @@ describe("InferOps webhook delivery", () => {
 		expect(row.status).toBe("PENDING");
 		expect(row.lastStatusCode).toBeNull();
 		expect(row.lastError).not.toBeNull();
+	});
+});
+
+describe("InferOps webhook claims", () => {
+	it("lets a stale sender record nothing once a later claim has delivered", async () => {
+		let releaseStale: (() => void) | undefined;
+		const staleHeld = new Promise<void>((resolve) => {
+			releaseStale = resolve;
+		});
+		let staleArrived: (() => void) | undefined;
+		const staleReached = new Promise<void>((resolve) => {
+			staleArrived = resolve;
+		});
+		let calls = 0;
+		const server = Bun.serve({
+			port: 0,
+			async fetch(request) {
+				await request.text();
+				calls += 1;
+				if (calls === 1) {
+					staleArrived?.();
+					await staleHeld;
+					return new Response(null, { status: 503 });
+				}
+				return new Response(null, { status: 204 });
+			},
+		});
+		try {
+			const url = `http://127.0.0.1:${server.port}/inferops/crm-webhook`;
+			const workerA = outboxFor(url);
+			const workerB = outboxFor(url);
+			const [id] = await recordOne(
+				workerA,
+				dealCreated(`webhook-stale-${suffix}`),
+			);
+			const deliveryId = id ?? "";
+
+			const staleRun = workerA.deliverDue([deliveryId]);
+			await staleReached;
+			await db.webhookDelivery.update({
+				where: { id: deliveryId },
+				data: { nextAttemptAt: new Date(Date.now() - 1_000) },
+			});
+			expect(await workerB.deliverDue([deliveryId])).toEqual({
+				attempted: 1,
+				delivered: 1,
+				retrying: 0,
+				failed: 0,
+				superseded: 0,
+			});
+			releaseStale?.();
+			expect(await staleRun).toEqual({
+				attempted: 1,
+				delivered: 0,
+				retrying: 0,
+				failed: 0,
+				superseded: 1,
+			});
+
+			const row = await db.webhookDelivery.findUniqueOrThrow({
+				where: { id: deliveryId },
+			});
+			expect(row.status).toBe("DELIVERED");
+			expect(row.deliveredAt).not.toBeNull();
+			expect(row.lastStatusCode).toBe(204);
+			expect(row.lastError).toBeNull();
+			expect(row.attempts).toBe(2);
+			expect(row.claimToken).toBeNull();
+		} finally {
+			releaseStale?.();
+			server.stop(true);
+		}
+	});
+
+	it("does not hand a row out again while its claim is live", async () => {
+		const target = receiver(204);
+		try {
+			const outbox = outboxFor(target.url);
+			const [id] = await recordOne(
+				outbox,
+				dealCreated(`webhook-leased-${suffix}`),
+			);
+			await db.webhookDelivery.update({
+				where: { id: id ?? "" },
+				data: {
+					status: "SENDING",
+					claimToken: crypto.randomUUID(),
+					nextAttemptAt: new Date(Date.now() + 60_000),
+				},
+			});
+			expect((await outbox.deliverDue([id ?? ""])).attempted).toBe(0);
+			expect(target.received).toHaveLength(0);
+		} finally {
+			target.stop();
+		}
+	});
+
+	it("leases a claim for the whole batch at the worst-case timeout", () => {
+		expect(WEBHOOKS.delivery.leaseMs).toBeGreaterThan(
+			WEBHOOKS.delivery.batchSize * WEBHOOKS.delivery.timeoutMs,
+		);
 	});
 });
 
@@ -406,6 +515,7 @@ describe("InferOps webhook from deal writes", () => {
 			const changed = parseInferopsWebhookPayload(rows[1]?.payload);
 			expect(changed.data).toEqual({
 				dealId: deal.id,
+				dealRevision: 2,
 				pipelineId: DEFAULT_PIPELINE_ID,
 				stageId: DEFAULT_STAGE_IDS.closedWon,
 				outcome: "won",
@@ -416,6 +526,66 @@ describe("InferOps webhook from deal writes", () => {
 					request.headers.get("x-infercrm-event"),
 				),
 			).toEqual(["deal.created", "deal.stage_changed"]);
+		} finally {
+			target.stop();
+		}
+	});
+
+	it("raises the deal revision on each stage change and signs it into the body", async () => {
+		const target = receiver(200);
+		try {
+			const outbox = outboxFor(target.url);
+			const trigger = new AgentTriggerService(db, outbox);
+			const deals = new DealsService(
+				db,
+				trigger,
+				new ActivityStampService(db),
+				new ConversionService(db),
+				new FieldsService(db, trigger),
+			);
+
+			const deal = await deals.create({
+				name: `Revision deal ${suffix}`,
+				companyId,
+				ownerId,
+			});
+			dealIds.push(deal.id);
+			await deals.setStage(
+				{ id: deal.id, stageId: DEFAULT_STAGE_IDS.contractSent },
+				ownerId,
+			);
+			await deals.setStage(
+				{ id: deal.id, stageId: DEFAULT_STAGE_IDS.contractSent },
+				ownerId,
+			);
+			await deals.setStage(
+				{ id: deal.id, stageId: DEFAULT_STAGE_IDS.closedWon },
+				ownerId,
+			);
+
+			expect(
+				await db.deal.findUniqueOrThrow({
+					where: { id: deal.id },
+					select: { revision: true },
+				}),
+			).toEqual({ revision: 3 });
+
+			await settled(deal.id, 3);
+			const signed = target.received.map((request) => {
+				const timestamp = request.headers.get("x-infercrm-timestamp");
+				expect(request.headers.get("x-infercrm-signature")).toBe(
+					`v1=${createHmac("sha256", SECRET)
+						.update(`${timestamp}.${request.body}`)
+						.digest("hex")}`,
+				);
+				const payload = parseInferopsWebhookPayload(JSON.parse(request.body));
+				return [payload.type, payload.data.dealRevision];
+			});
+			expect(signed).toEqual([
+				["deal.created", 1],
+				["deal.stage_changed", 2],
+				["deal.stage_changed", 3],
+			]);
 		} finally {
 			target.stop();
 		}

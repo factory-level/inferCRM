@@ -23,6 +23,7 @@ export const inferopsWebhookPayload = z.object({
 	occurredAt: z.iso.datetime(),
 	data: z.object({
 		dealId: z.string().min(1),
+		dealRevision: z.number().int().positive(),
 		pipelineId: z.string().min(1),
 		stageId: z.string().min(1),
 		outcome: inferopsWebhookOutcome,

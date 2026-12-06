@@ -19,13 +19,17 @@ const stageOutcome = z.enum(
 	Object.values(StageOutcome) as [StageOutcome, ...StageOutcome[]],
 );
 
+const dealRevision = z.number().int().positive();
+
 const dealCreatedData = z.object({
+	revision: dealRevision,
 	stageId: z.string().min(1),
 	pipelineId: z.string().min(1),
 	outcome: stageOutcome,
 });
 
 const dealStageChangedData = z.object({
+	revision: dealRevision,
 	from: z.string().min(1).nullable(),
 	to: z.string().min(1),
 	pipelineId: z.string().min(1),
@@ -42,6 +46,7 @@ type WebhookTarget = { url: string; secret: string };
 
 type ClaimedDelivery = {
 	id: string;
+	claimToken: string;
 	event: string;
 	payload: Prisma.JsonValue;
 	attempts: number;
@@ -53,13 +58,17 @@ export type DeliveryRunResult = {
 	delivered: number;
 	retrying: number;
 	failed: number;
+	superseded: number;
 };
+
+type DeliveryOutcome = Exclude<keyof DeliveryRunResult, "attempted">;
 
 const EMPTY_RUN: DeliveryRunResult = {
 	attempted: 0,
 	delivered: 0,
 	retrying: 0,
 	failed: 0,
+	superseded: 0,
 };
 
 export function webhookPayloadFor(
@@ -69,6 +78,7 @@ export function webhookPayloadFor(
 	if (input.type === "deal.created") {
 		const data = dealCreatedData.parse(input.data);
 		return wirePayload(id, "deal.created", input, {
+			revision: data.revision,
 			stageId: data.stageId,
 			pipelineId: data.pipelineId,
 			outcome: data.outcome,
@@ -78,6 +88,7 @@ export function webhookPayloadFor(
 	if (input.type === "deal.stage.changed") {
 		const data = dealStageChangedData.parse(input.data);
 		return wirePayload(id, "deal.stage_changed", input, {
+			revision: data.revision,
 			stageId: data.to,
 			pipelineId: data.pipelineId,
 			outcome: data.outcome,
@@ -92,6 +103,7 @@ function wirePayload(
 	type: InferopsWebhookEvent,
 	input: CrmEventInput,
 	stage: {
+		revision: number;
 		stageId: string;
 		pipelineId: string;
 		outcome: StageOutcome;
@@ -104,6 +116,7 @@ function wirePayload(
 		occurredAt: input.occurredAt.toISOString(),
 		data: {
 			dealId: input.record.id,
+			dealRevision: stage.revision,
 			pipelineId: stage.pipelineId,
 			stageId: stage.stageId,
 			outcome: WIRE_OUTCOME[stage.outcome],
@@ -170,19 +183,22 @@ export class WebhookOutboxService {
 			ids === undefined
 				? Prisma.empty
 				: Prisma.sql`AND id = ANY(${[...ids]}::text[])`;
+		const claimToken = randomUUID();
 		const claimed = await this.db.$queryRaw<ClaimedDelivery[]>`
 			UPDATE "webhookDelivery"
 			SET "attempts" = "attempts" + 1,
+				"status" = 'SENDING',
+				"claimToken" = ${claimToken},
 				"lastAttemptAt" = now(),
 				"nextAttemptAt" = now() + make_interval(secs => ${WEBHOOKS.delivery.leaseMs / 1000})
 			WHERE id IN (
 				SELECT id FROM "webhookDelivery"
-				WHERE status = 'PENDING' AND "nextAttemptAt" <= now() ${only}
+				WHERE status IN ('PENDING', 'SENDING') AND "nextAttemptAt" <= now() ${only}
 				ORDER BY "createdAt", id
 				LIMIT ${WEBHOOKS.delivery.batchSize}
 				FOR UPDATE SKIP LOCKED
 			)
-			RETURNING id, event, payload, attempts, "createdAt"
+			RETURNING id, "claimToken", event, payload, attempts, "createdAt"
 		`;
 
 		const result = { ...EMPTY_RUN, attempted: claimed.length };
@@ -201,7 +217,7 @@ export class WebhookOutboxService {
 	private async send(
 		target: WebhookTarget,
 		delivery: ClaimedDelivery,
-	): Promise<"delivered" | "retrying" | "failed"> {
+	): Promise<DeliveryOutcome> {
 		const payload = parseInferopsWebhookPayload(delivery.payload);
 		const rawBody = JSON.stringify(payload);
 		const timestamp = Math.floor(Date.now() / 1000);
@@ -229,16 +245,14 @@ export class WebhookOutboxService {
 			statusCode = response.status;
 			await response.body?.cancel();
 			if (response.ok) {
-				await this.db.webhookDelivery.update({
-					where: { id: delivery.id },
-					data: {
-						status: WebhookDeliveryStatus.DELIVERED,
-						deliveredAt: new Date(),
-						lastStatusCode: statusCode,
-						lastError: null,
-					},
+				const settled = await this.settle(delivery, {
+					status: WebhookDeliveryStatus.DELIVERED,
+					claimToken: null,
+					deliveredAt: new Date(),
+					lastStatusCode: statusCode,
+					lastError: null,
 				});
-				return "delivered";
+				return settled ? "delivered" : this.superseded(delivery, statusCode);
 			}
 			failure = `HTTP ${statusCode}`;
 		} catch (error) {
@@ -246,17 +260,16 @@ export class WebhookOutboxService {
 		}
 
 		const exhausted = delivery.attempts >= WEBHOOKS.delivery.maxAttempts;
-		await this.db.webhookDelivery.update({
-			where: { id: delivery.id },
-			data: {
-				status: exhausted
-					? WebhookDeliveryStatus.FAILED
-					: WebhookDeliveryStatus.PENDING,
-				nextAttemptAt: new Date(Date.now() + retryDelayMs(delivery.attempts)),
-				lastStatusCode: statusCode,
-				lastError: failure.slice(0, WEBHOOKS.delivery.lastErrorMaxLength),
-			},
+		const settled = await this.settle(delivery, {
+			status: exhausted
+				? WebhookDeliveryStatus.FAILED
+				: WebhookDeliveryStatus.PENDING,
+			claimToken: null,
+			nextAttemptAt: new Date(Date.now() + retryDelayMs(delivery.attempts)),
+			lastStatusCode: statusCode,
+			lastError: failure.slice(0, WEBHOOKS.delivery.lastErrorMaxLength),
 		});
+		if (!settled) return this.superseded(delivery, statusCode);
 		this.logger.warn({
 			message: exhausted
 				? "Webhook delivery failed for good"
@@ -267,5 +280,35 @@ export class WebhookOutboxService {
 			statusCode,
 		});
 		return exhausted ? "failed" : "retrying";
+	}
+
+	private async settle(
+		delivery: ClaimedDelivery,
+		data: Prisma.WebhookDeliveryUpdateManyMutationInput,
+	): Promise<boolean> {
+		const { count } = await this.db.webhookDelivery.updateMany({
+			where: {
+				id: delivery.id,
+				claimToken: delivery.claimToken,
+				status: WebhookDeliveryStatus.SENDING,
+			},
+			data,
+		});
+		return count === 1;
+	}
+
+	private superseded(
+		delivery: ClaimedDelivery,
+		statusCode: number | null,
+	): "superseded" {
+		this.logger.warn({
+			message:
+				"Webhook delivery attempt was superseded by a later claim; its result is not recorded",
+			deliveryId: delivery.id,
+			event: delivery.event,
+			attempts: delivery.attempts,
+			statusCode,
+		});
+		return "superseded";
 	}
 }

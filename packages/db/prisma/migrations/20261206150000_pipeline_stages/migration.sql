@@ -2,7 +2,7 @@
 CREATE TYPE "StageOutcome" AS ENUM ('OPEN', 'WON', 'LOST');
 
 -- CreateEnum
-CREATE TYPE "WebhookDeliveryStatus" AS ENUM ('PENDING', 'DELIVERED', 'FAILED');
+CREATE TYPE "WebhookDeliveryStatus" AS ENUM ('PENDING', 'SENDING', 'DELIVERED', 'FAILED');
 
 -- CreateTable
 CREATE TABLE "pipeline" (
@@ -37,6 +37,7 @@ CREATE TABLE "webhookDelivery" (
     "payload" JSONB NOT NULL,
     "status" "WebhookDeliveryStatus" NOT NULL DEFAULT 'PENDING',
     "attempts" INTEGER NOT NULL DEFAULT 0,
+    "claimToken" TEXT,
     "nextAttemptAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "lastAttemptAt" TIMESTAMP(3),
     "lastStatusCode" INTEGER,
@@ -78,7 +79,8 @@ INSERT INTO "_stageMap" VALUES
 INSERT INTO "pipelineStage" ("id", "pipelineId", "name", "position", "outcome", "updatedAt")
 SELECT "id", 'pipeline_default', "name", "position", "outcome", CURRENT_TIMESTAMP FROM "_stageMap";
 
-ALTER TABLE "deal" ADD COLUMN "stageId" TEXT;
+ALTER TABLE "deal" ADD COLUMN "stageId" TEXT,
+ADD COLUMN "revision" INTEGER NOT NULL DEFAULT 1;
 UPDATE "deal" d SET "stageId" = m."id" FROM "_stageMap" m WHERE m."key" = d."stage"::TEXT;
 ALTER TABLE "deal" ALTER COLUMN "stageId" SET NOT NULL;
 DROP INDEX "deal_stage_idx";

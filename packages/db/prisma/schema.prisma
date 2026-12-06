@@ -329,6 +329,7 @@ model PipelineStage {
 
 enum WebhookDeliveryStatus {
   PENDING
+  SENDING
   DELIVERED
   FAILED
 }
@@ -339,6 +340,7 @@ model WebhookDelivery {
   payload        Json
   status         WebhookDeliveryStatus @default(PENDING)
   attempts       Int                   @default(0)
+  claimToken     String?
   nextAttemptAt  DateTime              @default(now())
   lastAttemptAt  DateTime?
   lastStatusCode Int?
@@ -1112,6 +1114,7 @@ model Deal {
   stageId           String
   stage             PipelineStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
   stageChangedAt    DateTime  @default(now())
+  revision          Int       @default(1)
   amount            Decimal?  @db.Decimal(14, 2)
   currency          String    @default("USD")
   expectedCloseDate DateTime?

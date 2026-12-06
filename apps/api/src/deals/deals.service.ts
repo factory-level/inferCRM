@@ -292,7 +292,13 @@ export class DealsService {
 						...fx,
 						expectedCloseDate: parseDate(input.expectedCloseDate),
 					},
-					select: { id: true, name: true, companyId: true, stageId: true },
+					select: {
+						id: true,
+						name: true,
+						companyId: true,
+						stageId: true,
+						revision: true,
+					},
 				});
 				await emit({
 					type: "deal.created",
@@ -300,6 +306,7 @@ export class DealsService {
 					occurredAt: now,
 					data: {
 						companyId: created.companyId,
+						revision: created.revision,
 						stageId: stage.id,
 						pipelineId: stage.pipelineId,
 						outcome: stage.outcome,
@@ -564,8 +571,13 @@ export class DealsService {
 					stageChangedAt: now,
 					closedAt: closed ? now : null,
 					closedReason: closed ? (closedReason ?? null) : null,
+					revision: { increment: 1 },
 				},
-				select: { id: true, stage: { select: STAGE_SELECT } },
+				select: {
+					id: true,
+					revision: true,
+					stage: { select: STAGE_SELECT },
+				},
 			});
 			await tx.activity.create({
 				data: {
@@ -581,6 +593,7 @@ export class DealsService {
 			});
 			const change = {
 				companyId: deal.companyId,
+				revision: updated.revision,
 				from: deal.stageId,
 				to: stage.id,
 				pipelineId: stage.pipelineId,
