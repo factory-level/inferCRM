@@ -81,7 +81,7 @@ const COLUMNS: DataTableColumn<ContactRow>[] = [
 	},
 	{
 		id: "company",
-		header: "Company",
+		header: "Customer",
 		sortable: true,
 		width: "40",
 		cell: (row) => <CompanyCell company={row.company} />,
@@ -204,7 +204,7 @@ export function ContactsTable() {
 		},
 		{
 			id: "company",
-			label: "Company",
+			label: "Customer",
 			searchable: true,
 			search: companyText,
 			onSearchChange: setCompanyText,

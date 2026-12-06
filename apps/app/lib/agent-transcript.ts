@@ -102,6 +102,8 @@ const VERBS: ToolVerbs = {
 	schedule_recheck: "Decided when to look again",
 	record_job_change: "Raised a job change",
 	list_deals: "Reviewed the deal pipeline",
+	list_customer_contacts: "Read who serves the customer",
+	set_customer_contact: "Changed who serves the customer",
 	list_outstanding_work: "Looked for outstanding work",
 	set_chat_title: "Named this chat",
 	list_fields: "Read what this workspace tracks",

@@ -451,6 +451,7 @@ model Company {
   archivedAt     DateTime?
 
   contacts       Contact[]           @relation("CompanyContacts")
+  customerOf     CompanyContact[]
   conversations  AgentConversation[]
   deals          Deal[]
   activities     Activity[]
@@ -507,6 +508,7 @@ model Contact {
   ownerId   String?
   owner     User?    @relation("ContactOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   primaryOf Company? @relation("PrimaryContact")
+  customers CompanyContact[]
 
   source RecordSource @default(MANUAL)
 
@@ -1110,6 +1112,35 @@ model ExchangeRate {
   @@unique([baseCurrency, quoteCurrency, source])
   @@index([baseCurrency, quoteCurrency])
   @@map("exchangeRate")
+}
+
+model ContactGroup {
+  id        String           @id @default(cuid())
+  name      String           @unique
+  position  Int              @default(0)
+  members   CompanyContact[]
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@index([position])
+  @@map("contactGroup")
+}
+
+model CompanyContact {
+  companyId String
+  company   Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  contactId String
+  contact   Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  groupId   String?
+  group     ContactGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  isPrimary Boolean       @default(false)
+  createdAt DateTime      @default(now())
+
+  @@id([companyId, contactId])
+  @@unique([companyId], map: "companyContact_one_primary_key", where: { isPrimary: true })
+  @@index([contactId])
+  @@index([groupId])
+  @@map("companyContact")
 }
 
 model DealContact {

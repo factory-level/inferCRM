@@ -19,7 +19,7 @@ import { DEAL_STAGE_OPTIONS } from "@/lib/deal-stage";
 
 const COLUMNS: SimpleTableColumn[] = [
 	{ id: "deal", header: "Deal", width: "w-[20%]" },
-	{ id: "company", header: "Company", width: "w-[18%]" },
+	{ id: "company", header: "Customer", width: "w-[18%]" },
 	{ id: "stage", header: "Stage", width: "w-[18%]" },
 	{
 		id: "amount",

@@ -191,7 +191,7 @@ function CreateDealForm({ companyId }: { companyId?: string }) {
 					</Field>
 
 					<Field data-invalid={!!validation.errors["create-deal-company"]}>
-						<FieldLabel htmlFor="create-deal-company">Company</FieldLabel>
+						<FieldLabel htmlFor="create-deal-company">Customer</FieldLabel>
 						<CompanyPicker
 							id="create-deal-company"
 							aria-invalid={!!validation.errors["create-deal-company"]}

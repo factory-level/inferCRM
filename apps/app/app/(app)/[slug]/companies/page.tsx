@@ -22,7 +22,7 @@ import {
 } from "./import-companies-link";
 
 export const metadata: Metadata = {
-	title: "Companies",
+	title: "Customers",
 };
 
 export default function CompaniesPage({
@@ -33,7 +33,7 @@ export default function CompaniesPage({
 		<PageShell className="min-h-0">
 			<PageShellHeader>
 				<PageShellHeading>
-					<PageShellTitle>Companies</PageShellTitle>
+					<PageShellTitle>Customers</PageShellTitle>
 					<PageShellDescription>
 						Every account in the pipeline.
 					</PageShellDescription>

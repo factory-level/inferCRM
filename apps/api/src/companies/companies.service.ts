@@ -5,6 +5,10 @@ import {
 	Prisma as PrismaNamespace,
 	RecordSource,
 } from "@crm/db";
+import {
+	isLinkedToCustomer,
+	listCustomerContacts,
+} from "@crm/db/customer-contacts";
 import { OPEN_DEAL_STAGES } from "@crm/db/deal-stage";
 import type { FieldDefinitionWithOptions } from "@crm/db/fields";
 import { lockIdempotencyKey, lockIdempotencyKeys } from "@crm/db/idempotency";
@@ -276,6 +280,7 @@ export class CompaniesService {
 			...rest,
 			fields: await this.fields.valuesFor("COMPANY", id),
 			queued: await this.queue.isQueued({ companyId: id }),
+			contactSections: await listCustomerContacts(this.db, id),
 			createdAt: createdAt.toISOString(),
 			archivedAt: archivedAt?.toISOString() ?? null,
 			enrichedAt: enrichedAt?.toISOString() ?? null,
@@ -770,9 +775,12 @@ export class CompaniesService {
 			if (!contact) {
 				throw new NotFoundException(`No contact with id ${contactId}.`);
 			}
-			if (contact.companyId !== companyId) {
+			if (
+				contact.companyId !== companyId &&
+				!(await isLinkedToCustomer(this.db, companyId, contactId))
+			) {
 				throw new BadRequestException(
-					"That contact does not work at this company.",
+					"That contact does not work at this company and is not linked to it.",
 				);
 			}
 		}

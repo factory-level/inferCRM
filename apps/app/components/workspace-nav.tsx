@@ -59,7 +59,7 @@ const PRIMARY: NavItem[] = [
 		related: ["/agents"],
 	},
 	{
-		title: "Companies",
+		title: "Customers",
 		href: "/companies",
 		icon: Building2Icon,
 		match: "prefix",

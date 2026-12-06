@@ -45,7 +45,7 @@ const COLUMNS: DataTableColumn<DealRow>[] = [
 	},
 	{
 		id: "company",
-		header: "Company",
+		header: "Customer",
 		sortable: true,
 		width: { sm: "40" },
 		cell: (row) => <CompanyCell company={row.company} />,

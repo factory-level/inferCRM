@@ -8,7 +8,6 @@ import {
 	type EntityLogoTone,
 } from "@crm/ui/components/entity-logo";
 import { Icon } from "@crm/ui/components/icon";
-import { PersonAvatar } from "@crm/ui/components/person-avatar";
 import {
 	RecordFigure,
 	RecordSection,
@@ -16,14 +15,10 @@ import {
 } from "@crm/ui/components/record-sheet";
 import { SimpleTable, SimpleTableRow } from "@crm/ui/components/simple-table";
 import { TableCell } from "@crm/ui/components/table";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipTrigger,
-} from "@crm/ui/components/tooltip";
 import { formatMoney } from "@crm/ui/lib/format";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { HandshakeIcon, PlusIcon, StarIcon, UsersIcon } from "lucide-react";
+import { HandshakeIcon, LinkIcon, PlusIcon, UsersIcon } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { AgentPanel } from "@/components/crm/agent-panel";
 import { EnrichmentActions } from "@/components/crm/enrichment-actions";
@@ -56,6 +51,11 @@ import { hasCompanyLinks } from "@/lib/social-links";
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
 import type { RouterOutputs } from "@/lib/trpc/types";
+import {
+	CustomerContactSections,
+	customerContactCount,
+	LinkCustomerContact,
+} from "./customer-contacts";
 import { QuickAddContact, QuickAddDeal } from "./quick-add";
 import { RecordActions } from "./record-actions";
 import {
@@ -95,14 +95,6 @@ function companyConsequence(company: Company): string {
 
 	return gone + kept;
 }
-
-const CONTACT_COLUMNS = [
-	{ id: "primary", srLabel: "Primary", width: "w-10", className: "pl-0" },
-	{ id: "name", header: "Name", width: "w-[28%]" },
-	{ id: "title", header: "Title", width: "w-[24%]" },
-	{ id: "email", header: "Email", width: "w-[26%]" },
-	{ id: "owner", header: "Owner", width: "w-[22%]" },
-];
 
 const DEAL_COLUMNS = [
 	{ id: "deal", header: "Deal", width: "w-[32%]", className: "pl-0" },
@@ -153,7 +145,7 @@ export function CompanySheet({ companyId }: { companyId: string }) {
 		{
 			value: "contacts",
 			label: "Contacts",
-			count: company?.contacts.length,
+			count: company ? customerContactCount(company) : undefined,
 			fills: true,
 			content: company ? (
 				<CompanyContacts
@@ -224,7 +216,7 @@ export function CompanySheet({ companyId }: { companyId: string }) {
 				kind="company"
 				loading={query.isPending}
 				error={query.error?.message ?? null}
-				title={company?.name ?? "Company"}
+				title={company?.name ?? "Customer"}
 				media={
 					company ? (
 						<EntityLogo
@@ -454,16 +446,7 @@ function CompanyContacts({
 	onAdd: () => void;
 	onDone: () => void;
 }) {
-	const trpc = useTRPC();
-	const cache = useCrmCache();
-	const openRecord = useOpenRecord();
-
-	const setPrimary = useMutation(
-		trpc.companies.setPrimaryContact.mutationOptions({
-			onSuccess: () => cache.company(company.id),
-			onError: (error) => toast.error(error.message),
-		}),
-	);
+	const [linking, setLinking] = useState(false);
 
 	const form = adding ? (
 		<QuickAddContact
@@ -471,22 +454,44 @@ function CompanyContacts({
 			ownerId={company.owner?.id ?? null}
 			onDone={onDone}
 		/>
+	) : linking ? (
+		<LinkCustomerContact
+			customerId={company.id}
+			onDone={() => setLinking(false)}
+		/>
 	) : null;
 
-	if (company.contacts.length === 0) {
+	const linkButton = (
+		<Button
+			variant="ghost"
+			size="sm"
+			onClick={() => {
+				onDone();
+				setLinking(true);
+			}}
+		>
+			<Icon icon={LinkIcon} data-icon="inline-start" />
+			Link existing contact
+		</Button>
+	);
+
+	if (customerContactCount(company) === 0) {
 		return (
 			<>
 				{form}
-				{adding ? null : (
+				{adding || linking ? null : (
 					<DetailSheetEmpty
 						icon={UsersIcon}
 						title="No contacts yet"
-						description={`Everyone you talk to at ${company.name} lives here. Add the first person, and their calls, emails and notes hang off them.`}
+						description={`Everyone you talk to at ${company.name} lives here. Add the first person, or link someone who already serves another customer.`}
 						action={
-							<Button variant="outline" size="sm" onClick={onAdd}>
-								<Icon icon={PlusIcon} data-icon="inline-start" />
-								Add contact
-							</Button>
+							<>
+								<Button variant="outline" size="sm" onClick={onAdd}>
+									<Icon icon={PlusIcon} data-icon="inline-start" />
+									Add contact
+								</Button>
+								{linkButton}
+							</>
 						}
 					/>
 				)}
@@ -497,89 +502,21 @@ function CompanyContacts({
 	return (
 		<>
 			{form}
-			<SimpleTable variant="panel" columns={CONTACT_COLUMNS}>
-				{company.contacts.map((contact) => {
-					const isPrimary = contact.id === company.primaryContactId;
-					return (
-						<SimpleTableRow
-							key={contact.id}
-							clickable
-							onClick={() =>
-								openRecord(
-									{ kind: "contact", id: contact.id },
-									company.contacts.map((entry) => ({
-										kind: "contact",
-										id: entry.id,
-									})),
-								)
-							}
-						>
-							<TableCell className="w-10 py-2.5 pl-0">
-								<Tooltip>
-									<TooltipTrigger asChild>
-										<Button
-											variant="ghost"
-											size="icon-xs"
-											aria-pressed={isPrimary}
-											disabled={isPrimary || setPrimary.isPending}
-											onClick={(event) => {
-												event.stopPropagation();
-												setPrimary.mutate({
-													companyId: company.id,
-													contactId: contact.id,
-												});
-											}}
-										>
-											<Icon
-												icon={StarIcon}
-												className={isPrimary ? "fill-current" : undefined}
-											/>
-											<span className="sr-only">
-												{isPrimary ? "Primary contact" : "Make primary"}
-											</span>
-										</Button>
-									</TooltipTrigger>
-									<TooltipContent>
-										{isPrimary ? "Primary contact" : "Make primary"}
-									</TooltipContent>
-								</Tooltip>
-							</TableCell>
-							<TableCell className="truncate px-3 py-2.5 font-medium">
-								<span className="flex min-w-0 items-center gap-2">
-									<PersonAvatar
-										src={contact.imageUrl}
-										name={[contact.firstName, contact.lastName]
-											.filter(Boolean)
-											.join(" ")}
-										email={contact.email}
-										size="sm"
-									/>
-									<span className="truncate">
-										{[contact.firstName, contact.lastName]
-											.filter(Boolean)
-											.join(" ")}
-									</span>
-								</span>
-							</TableCell>
-							<TableCell className="truncate px-3 py-2.5">
-								{contact.title ?? <EmptyCellValue />}
-							</TableCell>
-							<TableCell className="truncate px-3 py-2.5 text-muted-foreground">
-								{contact.email ?? <EmptyCellValue />}
-							</TableCell>
-							<TableCell className="px-3 py-2.5">
-								<OwnerCell owner={contact.owner} />
-							</TableCell>
-						</SimpleTableRow>
-					);
-				})}
-
-				<AddRow
-					label="Add contact"
-					columns={CONTACT_COLUMNS.length}
-					onClick={onAdd}
-				/>
-			</SimpleTable>
+			<CustomerContactSections customer={company} />
+			<div className="flex gap-2 pt-2">
+				<Button
+					variant="ghost"
+					size="sm"
+					onClick={() => {
+						setLinking(false);
+						onAdd();
+					}}
+				>
+					<Icon icon={PlusIcon} data-icon="inline-start" />
+					Add contact
+				</Button>
+				{linkButton}
+			</div>
 		</>
 	);
 }

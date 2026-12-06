@@ -42,7 +42,7 @@ type CompanyRow = RouterOutputs["companies"]["list"]["rows"][number];
 const COLUMNS: DataTableColumn<CompanyRow>[] = [
 	{
 		id: "name",
-		header: "Company",
+		header: "Customer",
 		sortable: true,
 		hideable: false,
 		cell: (row) => (
@@ -246,7 +246,7 @@ export function CompaniesTable() {
 
 	return (
 		<DataTable
-			label="Companies"
+			label="Customers"
 			query={query}
 			search={<ListSearch placeholder="Search companies…" />}
 			actions={
@@ -294,7 +294,7 @@ export function CompaniesTable() {
 					noun="companies"
 					archived={input.archived}
 					blank={{
-						title: "No companies yet",
+						title: "No customers yet",
 						description: "Add a company or import a CSV to start the pipeline.",
 					}}
 				/>
