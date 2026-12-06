@@ -1,9 +1,12 @@
+import { validateInferopsSession } from "@crm/auth/inferops";
+import { agentCrmProceduresAllowed } from "@crm/auth/inferops-procedures";
 import { db } from "@crm/db";
 import { connection } from "next/server";
 import { z } from "zod";
 import {
 	AGENT_URL,
 	bridgeConfigured,
+	type CrmAuthority,
 	mintBridgeToken,
 } from "@/lib/agent-bridge";
 import {
@@ -27,6 +30,23 @@ type RecordContext = {
 	companyId?: string;
 	dealId?: string;
 };
+
+async function crmAuthorityOf(
+	sessionId: string,
+	userId: string,
+): Promise<CrmAuthority> {
+	let admission: Awaited<ReturnType<typeof validateInferopsSession>>;
+	try {
+		admission = await validateInferopsSession(sessionId, userId);
+	} catch {
+		return { kind: "inferops", allowed: [] };
+	}
+	if (!admission) return { kind: "native" };
+	return {
+		kind: "inferops",
+		allowed: agentCrmProceduresAllowed(admission.role, admission.permissions),
+	};
+}
 
 async function handler(request: Request): Promise<Response> {
 	await connection();
@@ -86,6 +106,7 @@ async function handler(request: Request): Promise<Response> {
 			name: session.user.name,
 		},
 		record,
+		await crmAuthorityOf(session.session.id, session.user.id),
 	)}`;
 
 	let body: string | null = null;

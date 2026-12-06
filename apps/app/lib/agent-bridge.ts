@@ -9,6 +9,10 @@ export function bridgeConfigured(): boolean {
 	return Boolean(process.env.AGENT_BRIDGE_SECRET);
 }
 
+export type CrmAuthority =
+	| { kind: "native" }
+	| { kind: "inferops"; allowed: readonly string[] };
+
 type BridgeClaims = {
 	iss: string;
 	aud: string;
@@ -18,6 +22,8 @@ type BridgeClaims = {
 	contactId?: string;
 	companyId?: string;
 	dealId?: string;
+	crmAuthority: CrmAuthority["kind"];
+	crmAllowed?: string[];
 	iat: number;
 	nbf: number;
 	exp: number;
@@ -29,7 +35,8 @@ export async function mintBridgeToken(
 		email: string;
 		name: string;
 	},
-	record: { contactId?: string; companyId?: string; dealId?: string } = {},
+	record: { contactId?: string; companyId?: string; dealId?: string },
+	authority: CrmAuthority,
 ): Promise<string> {
 	const secret = process.env.AGENT_BRIDGE_SECRET;
 	if (!secret) throw new Error("AGENT_BRIDGE_SECRET is not set.");
@@ -43,6 +50,7 @@ export async function mintBridgeToken(
 		sub: user.id,
 		email: user.email,
 		name: user.name,
+		crmAuthority: authority.kind,
 		iat: now,
 		nbf: now - 5,
 		exp: now + TTL_SECONDS,
@@ -51,6 +59,8 @@ export async function mintBridgeToken(
 	if (record.contactId) payload.contactId = record.contactId;
 	if (record.companyId) payload.companyId = record.companyId;
 	if (record.dealId) payload.dealId = record.dealId;
+	if (authority.kind === "inferops")
+		payload.crmAllowed = [...authority.allowed];
 
 	const signingInput = `${base64url(encode(JSON.stringify(header)))}.${base64url(
 		encode(JSON.stringify(payload)),

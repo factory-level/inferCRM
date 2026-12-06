@@ -69,7 +69,7 @@ const SORTABLE: OrderByColumns<Prisma.CompanyOrderByWithRelationInput> = {
 	domain: (dir) => ({ domain: dir }),
 	industry: (dir) => ({ industry: dir }),
 	createdAt: (dir) => ({ createdAt: dir }),
-	contacts: (dir) => ({ contacts: { _count: dir } }),
+	contacts: (dir) => ({ customerOf: { _count: dir } }),
 	deals: (dir) => ({ deals: { _count: dir } }),
 	owner: (dir) => ({ owner: { name: dir } }),
 	lastActivity: (dir) => ({ lastActivityAt: { sort: dir, nulls: "last" } }),
@@ -118,7 +118,7 @@ export class CompaniesService {
 					owner: { select: OWNER_SELECT },
 					_count: {
 						select: {
-							contacts: true,
+							customerOf: true,
 							deals: { where: { stage: { in: [...OPEN_DEAL_STAGES] } } },
 						},
 					},
@@ -152,7 +152,7 @@ export class CompaniesService {
 				queued: queued.has(row.id),
 				source: row.source,
 				owner: row.owner,
-				contactCount: row._count.contacts,
+				contactCount: row._count.customerOf,
 				openDealCount: row._count.deals,
 				lastActivityAt: row.lastActivityAt?.toISOString() ?? null,
 				createdAt: row.createdAt.toISOString(),

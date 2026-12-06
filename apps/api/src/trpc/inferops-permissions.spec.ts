@@ -3,7 +3,7 @@ import {
 	type InferopsCrmDecisions,
 	inferopsCrmPermissions,
 } from "@crm/auth/inferops-permissions";
-import { canUseInferopsProcedure } from "./inferops-permissions";
+import { canUseInferopsProcedure } from "@crm/auth/inferops-procedures";
 
 const decisions = (
 	allow: (permission: string) => boolean,

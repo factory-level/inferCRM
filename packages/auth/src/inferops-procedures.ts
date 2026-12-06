@@ -1,7 +1,7 @@
 import type {
 	InferopsCrmDecisions,
 	InferopsCrmPermission,
-} from "@crm/auth/inferops-permissions";
+} from "./inferops-permissions";
 
 const relationshipReads: readonly InferopsCrmPermission[] = [
 	"crm-company:read",
@@ -124,4 +124,29 @@ export function canUseInferopsProcedure(
 		return false;
 	const permission = mutations.get(path);
 	return permission !== undefined && permissions[permission] === true;
+}
+
+export const AGENT_CRM_PROCEDURES = {
+	"companies.contacts": "query",
+	"contactGroups.list": "query",
+	"companies.linkContact": "mutation",
+	"companies.setContactGroup": "mutation",
+	"companies.unlinkContact": "mutation",
+} as const;
+
+export type AgentCrmProcedure = keyof typeof AGENT_CRM_PROCEDURES;
+
+export function agentCrmProceduresAllowed(
+	role: string,
+	permissions: InferopsCrmDecisions,
+): AgentCrmProcedure[] {
+	return (Object.keys(AGENT_CRM_PROCEDURES) as AgentCrmProcedure[]).filter(
+		(path) =>
+			canUseInferopsProcedure(
+				role,
+				path,
+				AGENT_CRM_PROCEDURES[path],
+				permissions,
+			),
+	);
 }

@@ -1,6 +1,8 @@
 import type { Db } from "./client";
 import { Prisma } from "./generated/prisma/client";
 
+type Reader = Db | Prisma.TransactionClient;
+
 export type CustomerContactErrorKind = "not-found" | "refused" | "conflict";
 
 export class CustomerContactError extends Error {
@@ -128,7 +130,7 @@ export async function listCustomerContacts(
 	);
 }
 
-async function requireCompany(db: Db, companyId: string) {
+async function requireCompany(db: Reader, companyId: string) {
 	const company = await db.company.findUnique({
 		where: { id: companyId },
 		select: { id: true, primaryContactId: true },
@@ -142,7 +144,7 @@ async function requireCompany(db: Db, companyId: string) {
 	return company;
 }
 
-async function requireContact(db: Db, contactId: string) {
+async function requireContact(db: Reader, contactId: string) {
 	const contact = await db.contact.findUnique({
 		where: { id: contactId },
 		select: { id: true, companyId: true },
@@ -253,24 +255,30 @@ export async function unlinkCustomerContact(
 	db: Db,
 	input: { companyId: string; contactId: string },
 ) {
-	const company = await requireCompany(db, input.companyId);
-	const contact = await requireContact(db, input.contactId);
-	if (company.primaryContactId === input.contactId) {
-		throw new CustomerContactError(
-			"refused",
-			"That contact is the primary contact. Choose another primary contact first.",
-		);
-	}
-	if (contact.companyId === input.companyId) {
-		throw new CustomerContactError(
-			"refused",
-			"That contact works at this customer. Move them to another company first.",
-		);
-	}
-	const removed = await db.companyContact.deleteMany({
-		where: { companyId: input.companyId, contactId: input.contactId },
+	await requireCompany(db, input.companyId);
+	await requireContact(db, input.contactId);
+	return db.$transaction(async (tx) => {
+		await tx.$queryRaw`SELECT "id" FROM "company" WHERE "id" = ${input.companyId} FOR NO KEY UPDATE`;
+		await tx.$queryRaw`SELECT "id" FROM "contact" WHERE "id" = ${input.contactId} FOR NO KEY UPDATE`;
+		const company = await requireCompany(tx, input.companyId);
+		const contact = await requireContact(tx, input.contactId);
+		if (company.primaryContactId === input.contactId) {
+			throw new CustomerContactError(
+				"refused",
+				"That contact is the primary contact. Choose another primary contact first.",
+			);
+		}
+		if (contact.companyId === input.companyId) {
+			throw new CustomerContactError(
+				"refused",
+				"That contact works at this customer. Move them to another company first.",
+			);
+		}
+		const removed = await tx.companyContact.deleteMany({
+			where: { companyId: input.companyId, contactId: input.contactId },
+		});
+		return { ok: true as const, removed: removed.count > 0 };
 	});
-	return { ok: true as const, removed: removed.count > 0 };
 }
 
 export async function isLinkedToCustomer(
@@ -323,21 +331,24 @@ export async function createContactGroup(
 	input: { name: string },
 	maxGroups: number,
 ): Promise<GroupSummary> {
-	const count = await db.contactGroup.count();
-	if (count >= maxGroups) {
-		throw new CustomerContactError(
-			"refused",
-			`An instance has at most ${maxGroups} contact groups.`,
+	return db.$transaction(async (tx) => {
+		await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended('contactGroup:create', 0)) IS NULL AS locked`;
+		const count = await tx.contactGroup.count();
+		if (count >= maxGroups) {
+			throw new CustomerContactError(
+				"refused",
+				`An instance has at most ${maxGroups} contact groups.`,
+			);
+		}
+		return unlessDuplicate(
+			() =>
+				tx.contactGroup.create({
+					data: { name: input.name, position: count },
+					select: GROUP_SELECT,
+				}),
+			() => duplicateGroup(input.name),
 		);
-	}
-	return unlessDuplicate(
-		() =>
-			db.contactGroup.create({
-				data: { name: input.name, position: count },
-				select: GROUP_SELECT,
-			}),
-		() => duplicateGroup(input.name),
-	);
+	});
 }
 
 export async function updateContactGroup(

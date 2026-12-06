@@ -5,6 +5,7 @@ import {
 } from "@crm/db/customer-contacts";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
+import { allowsCrmProcedure, CRM_REFUSAL } from "../lib/crm-authority";
 
 export default defineTool({
 	description:
@@ -12,10 +13,15 @@ export default defineTool({
 	inputSchema: z.object({
 		companyId: z.string().describe("The id of the company."),
 	}),
-	async execute({ companyId }) {
+	async execute({ companyId }, ctx) {
+		if (!allowsCrmProcedure(ctx, "companies.contacts")) {
+			return { ok: false as const, refused: CRM_REFUSAL };
+		}
 		const [sections, groups] = await Promise.all([
 			listCustomerContacts(db, companyId),
-			listContactGroups(db),
+			allowsCrmProcedure(ctx, "contactGroups.list")
+				? listContactGroups(db)
+				: Promise.resolve([]),
 		]);
 		return { companyId, sections, groups };
 	},

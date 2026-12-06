@@ -8,6 +8,7 @@ import {
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { changeWrite } from "../lib/approval";
+import { allowsCrmProcedure, CRM_REFUSAL } from "../lib/crm-authority";
 import { focusOn } from "../lib/focus";
 
 export default defineTool({
@@ -24,7 +25,16 @@ export default defineTool({
 			.describe("The contact group's id, or null for no group."),
 	}),
 	approval: changeWrite(),
-	async execute({ action, companyId, contactId, groupId }) {
+	async execute({ action, companyId, contactId, groupId }, ctx) {
+		const procedure =
+			action === "unlink"
+				? "companies.unlinkContact"
+				: action === "set_group"
+					? "companies.setContactGroup"
+					: "companies.linkContact";
+		if (!allowsCrmProcedure(ctx, procedure)) {
+			return { ok: false as const, refused: CRM_REFUSAL };
+		}
 		focusOn({ companyId });
 		try {
 			if (action === "unlink") {

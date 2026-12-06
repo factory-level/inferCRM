@@ -3,18 +3,23 @@ import { db } from "@crm/db";
 import {
 	CustomerContactError,
 	createContactGroup,
+	isLinkedToCustomer,
 } from "@crm/db/customer-contacts";
 import {
 	BadRequestException,
 	ConflictException,
 	NotFoundException,
 } from "@nestjs/common";
+import { AgentQueueService } from "../src/agent/agent-queue.service";
+import { companyListInput } from "../src/companies/companies.contracts";
 import { CompaniesService } from "../src/companies/companies.service";
 import { CustomerContactsService } from "../src/companies/customer-contacts.service";
+import { FieldsService } from "../src/fields/fields.service";
 
 const suffix = process.env.TEST_RUN_ID ?? "customer-contacts-spec";
 const domains = [1, 2, 3].map((n) => `landlord${n}-${suffix}.test`);
 const managerDomain = `manager-${suffix}.test`;
+const raceDomains = ["race-a", "race-b"].map((n) => `${n}-${suffix}.test`);
 const groupNames = ["Owner", "Billing", "Property manager"].map(
 	(name) => `${name} ${suffix}`,
 );
@@ -31,6 +36,16 @@ const companies = new CompaniesService(
 	unused,
 );
 
+const listing = new CompaniesService(
+	db,
+	unused,
+	new AgentQueueService(db),
+	unused,
+	unused,
+	unused,
+	new FieldsService(db, unused),
+);
+
 let landlords: string[] = [];
 let managementCo: string;
 let manager: string;
@@ -39,13 +54,22 @@ let tenant: string;
 let groups: Record<string, string> = {};
 
 async function clean() {
-	await db.contactGroup.deleteMany({ where: { name: { in: groupNames } } });
+	await db.contactGroup.deleteMany({
+		where: {
+			OR: [
+				{ name: { in: groupNames } },
+				{ name: { startsWith: `Race ${suffix}` } },
+			],
+		},
+	});
 	await db.contact.deleteMany({
-		where: { company: { domain: { in: [...domains, managerDomain] } } },
+		where: {
+			company: { domain: { in: [...domains, managerDomain, ...raceDomains] } },
+		},
 	});
 	await db.contact.deleteMany({ where: { lastName: `Orphan ${suffix}` } });
 	await db.company.deleteMany({
-		where: { domain: { in: [...domains, managerDomain] } },
+		where: { domain: { in: [...domains, managerDomain, ...raceDomains] } },
 	});
 }
 
@@ -130,6 +154,14 @@ describe("customer contacts", () => {
 			select: { companyId: true },
 		});
 		expect(employer?.companyId).toBe(managementCo);
+	});
+
+	it("the customers table counts linked contacts, not only employees", async () => {
+		const listed = await listing.list(
+			companyListInput.parse({ q: `Landlord 2 ${suffix}` }),
+		);
+		const row = listed.rows.find((r) => r.id === landlords[1]);
+		expect(row?.contactCount).toBe(1);
 	});
 
 	it("linking again keeps the group unless a new one is given", async () => {
@@ -251,5 +283,99 @@ describe("contact groups", () => {
 		const sections = await service.sections(landlord);
 		const ungrouped = sections.find((s) => s.group === null);
 		expect(ungrouped?.contacts.map((c) => c.id)).toEqual([owner]);
+	});
+});
+
+describe("concurrent writes", () => {
+	const settledWithin = async (work: Promise<unknown>, ms: number) =>
+		Promise.race([
+			work.then(
+				() => true,
+				() => true,
+			),
+			new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ms)),
+		]);
+
+	async function external() {
+		const [customer, elsewhere] = await Promise.all(
+			raceDomains.map((domain, index) =>
+				db.company.create({
+					data: { name: `Race ${index} ${suffix}`, domain },
+					select: { id: true },
+				}),
+			),
+		);
+		const person = await db.contact.create({
+			data: {
+				firstName: "Rae",
+				lastName: `Race ${suffix}`,
+				companyId: elsewhere?.id,
+			},
+			select: { id: true },
+		});
+		await service.link({
+			companyId: customer?.id as string,
+			contactId: person.id,
+		});
+		return { customer: customer?.id as string, person: person.id };
+	}
+
+	afterAll(async () => {
+		await db.contact.deleteMany({ where: { lastName: `Race ${suffix}` } });
+		await db.company.deleteMany({ where: { domain: { in: raceDomains } } });
+	});
+
+	it("unlink waits for a primary assignment in flight, then refuses", async () => {
+		const { customer, person } = await external();
+		let unlink: Promise<unknown> = Promise.resolve();
+		await db.$transaction(async (tx) => {
+			await tx.company.update({
+				where: { id: customer },
+				data: { primaryContactId: person },
+			});
+			unlink = service.unlink({ companyId: customer, contactId: person });
+			expect(await settledWithin(unlink, 300)).toBe(false);
+		});
+		await expect(unlink).rejects.toBeInstanceOf(BadRequestException);
+		const primary = await db.companyContact.findMany({
+			where: { companyId: customer, isPrimary: true },
+			select: { contactId: true },
+		});
+		expect(primary).toEqual([{ contactId: person }]);
+		await db.company.update({
+			where: { id: customer },
+			data: { primaryContactId: null },
+		});
+		await db.company.deleteMany({ where: { domain: { in: raceDomains } } });
+	});
+
+	it("unlink waits for an employer change in flight, then refuses", async () => {
+		const { customer, person } = await external();
+		let unlink: Promise<unknown> = Promise.resolve();
+		await db.$transaction(async (tx) => {
+			await tx.contact.update({
+				where: { id: person },
+				data: { companyId: customer },
+			});
+			unlink = service.unlink({ companyId: customer, contactId: person });
+			expect(await settledWithin(unlink, 300)).toBe(false);
+		});
+		await expect(unlink).rejects.toBeInstanceOf(BadRequestException);
+		expect(await isLinkedToCustomer(db, customer, person)).toBe(true);
+	});
+
+	it("a group creation waits for one in flight at the last slot, then refuses", async () => {
+		const count = await db.contactGroup.count();
+		let second: Promise<unknown> = Promise.resolve();
+		await db.$transaction(async (tx) => {
+			await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended('contactGroup:create', 0)) IS NULL AS locked`;
+			await tx.contactGroup.create({
+				data: { name: `Race ${suffix} A`, position: count },
+			});
+			second = createContactGroup(db, { name: `Race ${suffix} B` }, count + 1);
+			expect(await settledWithin(second, 300)).toBe(false);
+		});
+		await expect(second).rejects.toBeInstanceOf(CustomerContactError);
+		expect(await db.contactGroup.count()).toBe(count + 1);
 	});
 });
