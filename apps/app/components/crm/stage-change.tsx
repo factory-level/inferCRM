@@ -1,6 +1,5 @@
 "use client";
 
-import type { DealStage } from "@crm/db/enums";
 import { Button } from "@crm/ui/components/button";
 import {
 	Dialog,
@@ -26,7 +25,11 @@ import { ChevronDownIcon } from "lucide-react";
 import { parseAsString, useQueryStates } from "nuqs";
 import { useId, useState } from "react";
 import { toast } from "sonner";
-import { DEAL_STAGE_OPTIONS, LOSING_STAGES } from "@/lib/deal-stage";
+import {
+	type DealStage,
+	isLosingStage,
+	useStageOptions,
+} from "@/lib/deal-stage";
 import { SEARCH_PARAM } from "@/lib/search-param-keys";
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
@@ -63,6 +66,7 @@ export function DealStageMenu({
 }) {
 	const [, setCloseParams] = useQueryStates(closeReasonParams);
 	const setStage = useStageMutation();
+	const options = useStageOptions();
 
 	return (
 		<DropdownMenu>
@@ -94,23 +98,24 @@ export function DealStageMenu({
 				onClick={(event) => event.stopPropagation()}
 			>
 				<DropdownMenuRadioGroup
-					value={stage}
+					value={stage.id}
 					onValueChange={(next) => {
-						const chosen = next as DealStage;
-						if (chosen === stage) return;
-						if (LOSING_STAGES.includes(chosen)) {
+						if (next === stage.id) return;
+						const chosen = options.find((option) => option.id === next);
+						if (!chosen) return;
+						if (isLosingStage(chosen)) {
 							void setCloseParams({
 								[SEARCH_PARAM.dialog.closeDeal]: dealId,
-								[SEARCH_PARAM.dialog.closeStage]: chosen,
+								[SEARCH_PARAM.dialog.closeStage]: chosen.id,
 							});
 							return;
 						}
-						setStage.mutate({ id: dealId, stage: chosen });
+						setStage.mutate({ id: dealId, stageId: chosen.id });
 					}}
 				>
-					{DEAL_STAGE_OPTIONS.map((option) => (
-						<DropdownMenuRadioItem key={option.value} value={option.value}>
-							{option.label}
+					{options.map((option) => (
+						<DropdownMenuRadioItem key={option.id} value={option.id}>
+							{option.name}
 						</DropdownMenuRadioItem>
 					))}
 				</DropdownMenuRadioGroup>
@@ -139,7 +144,8 @@ export function CloseReasonDialog() {
 		close();
 	});
 
-	const stage = closingStage as DealStage | null;
+	const options = useStageOptions();
+	const stage = options.find((option) => option.id === closingStage) ?? null;
 	const open = Boolean(closing && stage);
 
 	return (
@@ -147,12 +153,11 @@ export function CloseReasonDialog() {
 			<DialogContent>
 				<DialogHeader>
 					<DialogTitle>
-						{stage === "CLOSED_LOST" ? "Close as lost" : "Mark as unqualified"}
+						{stage ? `Move to ${stage.name}` : "Close as lost"}
 					</DialogTitle>
 					<DialogDescription>
-						{stage === "CLOSED_LOST"
-							? "What did we lose it to? This is the only place that answer gets recorded."
-							: "Why is this not a fit? It goes on the timeline so nobody re-runs the same deal."}
+						Why did this deal not go ahead? It goes on the timeline so nobody
+						re-runs the same deal.
 					</DialogDescription>
 				</DialogHeader>
 
@@ -162,7 +167,11 @@ export function CloseReasonDialog() {
 					onSubmit={(event) => {
 						event.preventDefault();
 						if (!closing || !stage) return;
-						setStage.mutate({ id: closing, stage, closedReason: reason });
+						setStage.mutate({
+							id: closing,
+							stageId: stage.id,
+							closedReason: reason,
+						});
 					}}
 				>
 					<Field>

@@ -148,6 +148,20 @@ export class EnvironmentVariables {
 	})
 	CRON_SECRET?: string;
 
+	@Transform(({ value }) => (value === "" ? undefined : value))
+	@IsOptional()
+	@IsUrl({ require_tld: false, require_protocol: true })
+	INFEROPS_WEBHOOK_URL?: string;
+
+	@Transform(({ value }) => (value === "" ? undefined : value))
+	@IsOptional()
+	@IsString()
+	@MinLength(32, {
+		message:
+			"INFEROPS_WEBHOOK_SECRET must be at least 32 characters. Generate one with: openssl rand -hex 32",
+	})
+	INFEROPS_WEBHOOK_SECRET?: string;
+
 	@IsOptional()
 	@IsString()
 	BLOB_READ_WRITE_TOKEN?: string;

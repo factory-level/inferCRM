@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { db } from "@crm/db";
+import { DEFAULT_STAGE_IDS } from "@crm/db/pipeline";
 import { AgentTriggerService } from "../src/agent/agent-trigger.service";
 import { withInferopsAuthority } from "../src/auth/inferops-authority";
 import { FaviconService } from "../src/companies/favicon.service";
@@ -225,15 +226,24 @@ describe("CRM agent events", () => {
 		persistedDealId = deal.id;
 
 		const transitions = await Promise.all([
-			deals.setStage({ id: deal.id, stage: "CLOSED_WON" }, ownerId),
-			deals.setStage({ id: deal.id, stage: "CLOSED_WON" }, ownerId),
+			deals.setStage(
+				{ id: deal.id, stageId: DEFAULT_STAGE_IDS.closedWon },
+				ownerId,
+			),
+			deals.setStage(
+				{ id: deal.id, stageId: DEFAULT_STAGE_IDS.closedWon },
+				ownerId,
+			),
 		]);
 
 		expect(transitions.map((transition) => transition.changed).sort()).toEqual([
 			false,
 			true,
 		]);
-		await deals.setStage({ id: deal.id, stage: "QUALIFIED_TO_BUY" }, ownerId);
+		await deals.setStage(
+			{ id: deal.id, stageId: DEFAULT_STAGE_IDS.qualifiedToBuy },
+			ownerId,
+		);
 
 		const reasons = (
 			await db.agentTask.findMany({

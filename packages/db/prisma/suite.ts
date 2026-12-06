@@ -1,4 +1,5 @@
 import type { PrismaClient } from "../src/generated/prisma/client";
+import { DEFAULT_STAGE_IDS } from "../src/pipeline";
 
 const cases = [
 	{
@@ -128,7 +129,7 @@ export async function seedLocalSuite(db: PrismaClient, env: NodeJS.ProcessEnv) {
 				description: item.context,
 				companyId: item.id("61"),
 				ownerId: item.id("60"),
-				stage: "DEMO_BOOKED",
+				stageId: DEFAULT_STAGE_IDS.demoBooked,
 			},
 		});
 	});

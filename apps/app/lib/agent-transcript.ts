@@ -525,6 +525,7 @@ export type DealListItem = {
 	id: string;
 	name: string;
 	stage: string;
+	outcome: "OPEN" | "WON" | "LOST" | null;
 	amount: number | null;
 	currency: string;
 	company: {
@@ -569,6 +570,7 @@ const dealListItem = z.object({
 	id: requiredText,
 	name: requiredText,
 	stage: requiredText,
+	outcome: z.enum(["OPEN", "WON", "LOST"]).nullable().catch(null),
 	amount: finiteNumber.nullable(),
 	currency: requiredText,
 	company: z.object({

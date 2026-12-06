@@ -5,11 +5,11 @@ import { resolveFavicon } from "../src/favicon";
 import { fieldKeyFromLabel } from "../src/fields-shape";
 import {
 	ActivityType,
-	DealStage,
 	type FieldEntity,
 	FieldType,
 	RateSource,
 } from "../src/generated/prisma/enums";
+import { DEFAULT_STAGE_IDS } from "../src/pipeline";
 import { readReportingCurrency, SETTINGS_ID } from "../src/settings";
 
 function makeRandom(seed: number): () => number {
@@ -250,16 +250,16 @@ const TITLES = [
 ] as const;
 
 const OPEN_STAGES = [
-	DealStage.DEMO_BOOKED,
-	DealStage.QUALIFIED_TO_BUY,
-	DealStage.DECISION_MAKER_BOUGHT_IN,
-	DealStage.CONTRACT_SENT,
+	DEFAULT_STAGE_IDS.demoBooked,
+	DEFAULT_STAGE_IDS.qualifiedToBuy,
+	DEFAULT_STAGE_IDS.decisionMakerBoughtIn,
+	DEFAULT_STAGE_IDS.contractSent,
 ] as const;
 
 const CLOSED_STAGES = [
-	DealStage.CLOSED_WON,
-	DealStage.CLOSED_LOST,
-	DealStage.UNQUALIFIED_TO_BUY,
+	DEFAULT_STAGE_IDS.closedWon,
+	DEFAULT_STAGE_IDS.closedLost,
+	DEFAULT_STAGE_IDS.unqualified,
 ] as const;
 
 const DEAL_DESCRIPTIONS = [
@@ -797,7 +797,7 @@ async function seedDeals(
 		for (let n = 0; n < count; n++) {
 			const id = `seed-deal-${slug(company.name)}-${n}`;
 			const closed = chance(0.35);
-			const stage = closed ? pick(CLOSED_STAGES) : pick(OPEN_STAGES);
+			const stageId = closed ? pick(CLOSED_STAGES) : pick(OPEN_STAGES);
 			const ownerId = pick(ownerIds);
 			const createdDaysAgo = integer(20, 210);
 			const createdAt = daysFromNow(-createdDaysAgo, 12);
@@ -818,7 +818,7 @@ async function seedDeals(
 					description: pick(DEAL_DESCRIPTIONS),
 					companyId: company.id,
 					ownerId,
-					stage,
+					stageId,
 					stageChangedAt,
 					...(() => {
 						const { amount, currency, baseAmount, baseCurrency, fxRate } =
@@ -839,8 +839,8 @@ async function seedDeals(
 					),
 					closedAt: closed ? stageChangedAt : null,
 					closedReason:
-						stage === DealStage.CLOSED_LOST ||
-						stage === DealStage.UNQUALIFIED_TO_BUY
+						stageId === DEFAULT_STAGE_IDS.closedLost ||
+						stageId === DEFAULT_STAGE_IDS.unqualified
 							? pick(LOST_REASONS)
 							: null,
 					createdAt,
@@ -894,7 +894,7 @@ async function seedActivities(
 		dealId: string | null;
 		createdById: string;
 		createdAt: Date;
-		meta?: { from: DealStage; to: DealStage };
+		meta?: { from: string; to: string };
 	};
 
 	const rows: ActivityRow[] = [];
@@ -948,8 +948,10 @@ async function seedActivities(
 			dealId: deal.id,
 			subject: "Stage changed",
 			meta: {
-				from: DealStage.DEMO_BOOKED,
-				to: deal.closed ? DealStage.CLOSED_WON : DealStage.QUALIFIED_TO_BUY,
+				from: DEFAULT_STAGE_IDS.demoBooked,
+				to: deal.closed
+					? DEFAULT_STAGE_IDS.closedWon
+					: DEFAULT_STAGE_IDS.qualifiedToBuy,
 			},
 		});
 	}

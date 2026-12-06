@@ -63,7 +63,11 @@ export class SearchService {
 			this.db.deal.findMany({
 				where: { name: { contains: term, mode: "insensitive" } },
 				take: QUICK_SEARCH.results.perKind,
-				orderBy: [{ stage: "asc" }, { name: "asc" }],
+				orderBy: [
+					{ stage: { outcome: "asc" } },
+					{ stage: { position: "asc" } },
+					{ name: "asc" },
+				],
 				select: {
 					id: true,
 					name: true,

@@ -1,20 +1,17 @@
 "use client";
 
-import { DealStage } from "@crm/db/enums";
 import { IndicatorDot } from "@crm/ui/components/status-indicator";
 import { cn } from "@crm/ui/lib/utils";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-	dealStageLabel,
-	dealStagePresentation,
-	isClosedStage,
-	OPEN_STAGES,
+	type DealStage,
+	dealStageTone,
+	isLosingStage,
+	useStageOptions,
 } from "@/lib/deal-stage";
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
-
-const RAIL = [...OPEN_STAGES, DealStage.CLOSED_WON] as readonly DealStage[];
 
 export function StageStepper({
 	dealId,
@@ -36,22 +33,36 @@ export function StageStepper({
 		}),
 	);
 
-	const exited = isClosedStage(stage) && stage !== DealStage.CLOSED_WON;
-	const steps = exited ? OPEN_STAGES : RAIL;
-	const currentIndex = steps.indexOf(stage);
+	const options = useStageOptions(stage.pipelineId);
+	const open = options.filter((option) => option.outcome === "OPEN");
+	const won =
+		stage.outcome === "WON"
+			? stage
+			: options.find((option) => option.outcome === "WON");
+	const exited = isLosingStage(stage);
+	const rail = won ? [...open, won] : open;
+	const steps =
+		exited || rail.some((step) => step.id === stage.id)
+			? exited
+				? open
+				: rail
+			: [...open, stage];
+	const currentIndex = steps.findIndex((step) => step.id === stage.id);
 
 	return (
 		<ol className="flex w-full gap-1">
 			{steps.map((option, index) => {
 				const reached = !exited && index <= currentIndex;
-				const current = !exited && option === stage;
+				const current = !exited && option.id === stage.id;
 				return (
-					<li key={option} className="flex min-w-0 flex-1">
+					<li key={option.id} className="flex min-w-0 flex-1">
 						<button
 							type="button"
 							aria-current={current ? "step" : undefined}
 							disabled={setStage.isPending}
-							onClick={() => setStage.mutate({ id: dealId, stage: option })}
+							onClick={() =>
+								setStage.mutate({ id: dealId, stageId: option.id })
+							}
 							className={cn(
 								"group/step flex min-w-0 flex-1 flex-col gap-2 rounded-xs text-left text-xs outline-none transition-colors focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50",
 								reached
@@ -70,10 +81,10 @@ export function StageStepper({
 								)}
 							/>
 							<span className="text-pretty wrap-break-word leading-4">
-								{current && option === DealStage.CLOSED_WON ? (
+								{current && option.outcome === "WON" ? (
 									<StageOutcome stage={stage} />
 								) : (
-									dealStageLabel(option)
+									option.name
 								)}
 							</span>
 						</button>
@@ -94,11 +105,14 @@ export function StageStepper({
 }
 
 function StageOutcome({ stage }: { stage: DealStage }) {
-	const { label, tone } = dealStagePresentation(stage);
 	return (
 		<span className="flex min-w-0 items-baseline gap-1.5">
-			<IndicatorDot tone={tone} aria-hidden="true" className="translate-y-px" />
-			<span className="text-pretty wrap-break-word">{label}</span>
+			<IndicatorDot
+				tone={dealStageTone(stage)}
+				aria-hidden="true"
+				className="translate-y-px"
+			/>
+			<span className="text-pretty wrap-break-word">{stage.name}</span>
 		</span>
 	);
 }

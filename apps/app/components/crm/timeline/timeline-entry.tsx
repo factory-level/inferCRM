@@ -1,6 +1,5 @@
 "use client";
 
-import { DealStage } from "@crm/db/enums";
 import { Button } from "@crm/ui/components/button";
 import { Checkbox } from "@crm/ui/components/checkbox";
 import { Icon } from "@crm/ui/components/icon";
@@ -14,7 +13,7 @@ import { z } from "zod";
 import { RecordLink } from "@/components/crm/record-sheet/record-link";
 import { LocalDateTime, LocalDay } from "@/components/local-date-time";
 import { activityLabel } from "@/lib/activity-presentation";
-import { dealStageLabel } from "@/lib/deal-stage";
+import { useStageNames } from "@/lib/deal-stage";
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
 import type { RouterOutputs } from "@/lib/trpc/types";
@@ -33,7 +32,7 @@ const TIME_OPTIONS: Intl.DateTimeFormatOptions = {
 };
 
 const stageChange = z
-	.object({ from: z.enum(DealStage), to: z.enum(DealStage) })
+	.object({ from: z.string().min(1), to: z.string().min(1) })
 	.nullable()
 	.catch(null);
 
@@ -52,6 +51,7 @@ export function TimelineEntry({
 }) {
 	const trpc = useTRPC();
 	const cache = useCrmCache();
+	const stageName = useStageNames();
 	const [editing, setEditing] = useState(false);
 	const editButton = useRef<HTMLButtonElement>(null);
 
@@ -99,7 +99,7 @@ export function TimelineEntry({
 		: entry.createdBy.name;
 
 	const headline = change
-		? `${dealStageLabel(change.from)} → ${dealStageLabel(change.to)}`
+		? `${stageName(change.from)} → ${stageName(change.to)}`
 		: entry.subject;
 
 	const here = anchorId(anchor);

@@ -1,5 +1,5 @@
-import { ActivityType, type Db, DealStage } from "@crm/db";
-import { OPEN_DEAL_STAGES } from "@crm/db/deal-stage";
+import { ActivityType, type Db, StageOutcome } from "@crm/db";
+import { OPEN_STAGE_WHERE, STAGE_SELECT } from "@crm/db/pipeline";
 import { activityMeta } from "@crm/validation/activity-meta";
 import { Injectable } from "@nestjs/common";
 import { taskDayBoundaries } from "../activities/task-due-date";
@@ -54,6 +54,7 @@ export class DashboardService {
 		const counted = this.conversion.countedWhere(base);
 
 		const [
+			openStages,
 			openByStage,
 			openValueByStage,
 			recentDeals,
@@ -63,16 +64,19 @@ export class DashboardService {
 			recentActivity,
 			unconverted,
 		] = await Promise.all([
+			this.db.pipelineStage.findMany({
+				where: { outcome: StageOutcome.OPEN },
+				orderBy: [{ pipeline: { position: "asc" } }, { position: "asc" }],
+				select: { ...STAGE_SELECT, archivedAt: true },
+			}),
 			this.db.deal.groupBy({
-				by: ["stage"],
-				where: { ...owned, stage: { in: [...OPEN_DEAL_STAGES] } },
+				by: ["stageId"],
+				where: { AND: [owned, OPEN_STAGE_WHERE] },
 				_count: { _all: true },
 			}),
 			this.db.deal.groupBy({
-				by: ["stage"],
-				where: {
-					AND: [{ ...owned, stage: { in: [...OPEN_DEAL_STAGES] } }, counted],
-				},
+				by: ["stageId"],
+				where: { AND: [owned, OPEN_STAGE_WHERE, counted] },
 				_sum: { baseAmount: true },
 			}),
 			this.db.deal.findMany({
@@ -86,7 +90,7 @@ export class DashboardService {
 				select: {
 					baseAmount: true,
 					baseCurrency: true,
-					stage: true,
+					stage: { select: { outcome: true } },
 					createdAt: true,
 					closedAt: true,
 				},
@@ -94,11 +98,9 @@ export class DashboardService {
 			this.db.deal.aggregate({
 				where: {
 					AND: [
-						{
-							...owned,
-							stage: { in: [...OPEN_DEAL_STAGES] },
-							expectedCloseDate: { gte: startOfMonth, lt: startOfNextMonth },
-						},
+						owned,
+						OPEN_STAGE_WHERE,
+						{ expectedCloseDate: { gte: startOfMonth, lt: startOfNextMonth } },
 						counted,
 					],
 				},
@@ -106,7 +108,7 @@ export class DashboardService {
 				_sum: { baseAmount: true },
 			}),
 			this.db.deal.findMany({
-				where: { ...owned, stage: { in: [...OPEN_DEAL_STAGES] } },
+				where: { AND: [owned, OPEN_STAGE_WHERE] },
 				orderBy: [
 					{ baseAmount: { sort: "desc", nulls: "last" } },
 					{ expectedCloseDate: "asc" },
@@ -115,7 +117,7 @@ export class DashboardService {
 				select: {
 					id: true,
 					name: true,
-					stage: true,
+					stage: { select: STAGE_SELECT },
 					amount: true,
 					currency: true,
 					baseAmount: true,
@@ -170,15 +172,19 @@ export class DashboardService {
 			this.conversion.unconverted(owned),
 		]);
 
-		const stages = OPEN_DEAL_STAGES.map((stage) => {
-			const group = openByStage.find((row) => row.stage === stage);
-			const value = openValueByStage.find((row) => row.stage === stage);
-			return {
-				stage: stage as DealStage,
-				count: group?._count._all ?? 0,
-				valueCents: toCents(value?._sum.baseAmount ?? null) ?? 0,
-			};
-		});
+		const stages = openStages
+			.map(({ archivedAt, ...stage }) => {
+				const group = openByStage.find((row) => row.stageId === stage.id);
+				const value = openValueByStage.find((row) => row.stageId === stage.id);
+				return {
+					archived: archivedAt !== null,
+					stage,
+					count: group?._count._all ?? 0,
+					valueCents: toCents(value?._sum.baseAmount ?? null) ?? 0,
+				};
+			})
+			.filter((bucket) => !bucket.archived || bucket.count > 0)
+			.map(({ archived: _archived, ...bucket }) => bucket);
 
 		const firstBucket = monthKey(trendStart);
 		const trend = Array.from({ length: TREND_MONTHS }, (_, index) => ({
@@ -205,7 +211,7 @@ export class DashboardService {
 
 			const { closedAt, stage } = deal;
 			if (!closedAt) continue;
-			const won = stage === DealStage.CLOSED_WON;
+			const won = stage.outcome === StageOutcome.WON;
 
 			if (won) {
 				const closed = trend[monthKey(closedAt) - firstBucket];
@@ -228,7 +234,7 @@ export class DashboardService {
 					wonCents += cents;
 				}
 				cycleDays += (closedAt.getTime() - deal.createdAt.getTime()) / DAY_MS;
-			} else if (stage === DealStage.CLOSED_LOST) {
+			} else if (stage.outcome === StageOutcome.LOST) {
 				losses += 1;
 			}
 		}

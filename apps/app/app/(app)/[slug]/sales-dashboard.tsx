@@ -28,7 +28,7 @@ import {
 	DonutStat,
 	type SeriesConfig,
 } from "@/components/dashboard-charts";
-import { dealStageChartColor, dealStageLabel } from "@/lib/deal-stage";
+import { dealStageChartColor } from "@/lib/deal-stage";
 import type { RouterOutputs } from "@/lib/trpc/types";
 import { useWorkspaceUrl } from "@/lib/use-workspace-url";
 
@@ -77,8 +77,8 @@ export function SalesDashboard({ summary }: { summary: Summary }) {
 		stage.valueCents > 0
 			? [
 					{
-						key: stage.stage,
-						label: dealStageLabel(stage.stage),
+						key: stage.stage.id,
+						label: stage.stage.name,
 						value: stage.valueCents,
 						color: dealStageChartColor(stage.stage),
 						count: stage.count,

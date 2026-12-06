@@ -1,18 +1,20 @@
 import {
 	ActivityType,
 	type Db,
-	type DealStage,
 	type Prisma,
 	Prisma as PrismaNamespace,
+	type StageOutcome,
 } from "@crm/db";
 import { normalizeCurrency } from "@crm/db/currency";
-import {
-	CLOSED_DEAL_STAGES,
-	isClosedStage,
-	LOSING_DEAL_STAGES,
-	OPEN_DEAL_STAGES,
-} from "@crm/db/deal-stage";
 import type { FieldDefinitionWithOptions } from "@crm/db/fields";
+import {
+	CLOSED_STAGE_WHERE,
+	DEFAULT_PIPELINE_ID,
+	isClosedOutcome,
+	isLosingOutcome,
+	OPEN_STAGE_WHERE,
+	STAGE_SELECT,
+} from "@crm/db/pipeline";
 import {
 	BadRequestException,
 	Injectable,
@@ -85,12 +87,14 @@ const CONTACT_SELECT = {
 	imageUrl: true,
 } as const;
 
-const LOSING = new Set<DealStage>(LOSING_DEAL_STAGES);
-
 const SORTABLE: OrderByColumns<Prisma.DealOrderByWithRelationInput[]> = {
 	name: (dir) => [{ name: dir }],
 	company: (dir) => [{ company: { name: dir } }, { name: "asc" }],
-	stage: (dir) => [{ stage: dir }, { expectedCloseDate: "asc" }],
+	stage: (dir) => [
+		{ stage: { pipeline: { position: dir } } },
+		{ stage: { position: dir } },
+		{ expectedCloseDate: "asc" },
+	],
 	amount: (dir) => [{ baseAmount: { sort: dir, nulls: "last" } }],
 	expectedCloseDate: (dir) => [{ expectedCloseDate: dir }],
 	createdAt: (dir) => [{ createdAt: dir }],
@@ -116,7 +120,7 @@ export class DealsService {
 		const where = this.buildWhere(input, filterableFields);
 		const { skip, take } = paginate(input);
 
-		const openWhere = { ...where, stage: { in: [...OPEN_DEAL_STAGES] } };
+		const openWhere = { AND: [where, OPEN_STAGE_WHERE] };
 		const base = await this.conversion.reportingCurrency();
 
 		const [rows, total, facetCounts, openValue, unconverted] =
@@ -129,7 +133,7 @@ export class DealsService {
 					select: {
 						id: true,
 						name: true,
-						stage: true,
+						stage: { select: STAGE_SELECT },
 						amount: true,
 						currency: true,
 						baseAmount: true,
@@ -199,7 +203,7 @@ export class DealsService {
 				id: true,
 				name: true,
 				description: true,
-				stage: true,
+				stage: { select: STAGE_SELECT },
 				stageChangedAt: true,
 				amount: true,
 				currency: true,
@@ -261,8 +265,6 @@ export class DealsService {
 	}
 
 	async create(input: DealCreateInput) {
-		const stage = input.stage ?? "DEMO_BOOKED";
-		const closed = isClosedStage(stage);
 		const now = new Date();
 
 		const currency = normalizeCurrency(
@@ -275,12 +277,14 @@ export class DealsService {
 
 		try {
 			const deal = await this.agent.withCrmEvents(async (tx, emit) => {
+				const stage = await this.entryStage(tx, input.stageId);
+				const closed = isClosedOutcome(stage.outcome);
 				const created = await tx.deal.create({
 					data: {
 						name: input.name.trim(),
 						companyId: input.companyId,
 						ownerId: input.ownerId,
-						stage,
+						stageId: stage.id,
 						stageChangedAt: now,
 						closedAt: closed ? now : null,
 						amount: fromCents(input.amountCents),
@@ -288,30 +292,52 @@ export class DealsService {
 						...fx,
 						expectedCloseDate: parseDate(input.expectedCloseDate),
 					},
-					select: { id: true, name: true, companyId: true },
+					select: {
+						id: true,
+						name: true,
+						companyId: true,
+						stageId: true,
+						revision: true,
+					},
 				});
 				await emit({
 					type: "deal.created",
 					record: { kind: "deal", id: created.id },
 					occurredAt: now,
-					data: { companyId: created.companyId, stage },
+					data: {
+						companyId: created.companyId,
+						revision: created.revision,
+						stageId: stage.id,
+						pipelineId: stage.pipelineId,
+						outcome: stage.outcome,
+					},
 				});
 				if (closed) {
 					await emit({
 						type: "deal.closed",
 						record: { kind: "deal", id: created.id },
 						occurredAt: now,
-						data: { companyId: created.companyId, from: null, to: stage },
+						data: {
+							companyId: created.companyId,
+							from: null,
+							to: stage.id,
+							pipelineId: stage.pipelineId,
+							outcome: stage.outcome,
+						},
 					});
 				}
 				return created;
 			});
 
-			this.logger.log({ message: "Deal created", dealId: deal.id, stage });
+			this.logger.log({
+				message: "Deal created",
+				dealId: deal.id,
+				stageId: deal.stageId,
+			});
 
 			void this.fields.queueBackfillForNewRecord("DEAL", deal.id);
 
-			return deal;
+			return { id: deal.id, name: deal.name, companyId: deal.companyId };
 		} catch (error) {
 			throw this.translateRelations(error);
 		}
@@ -482,45 +508,76 @@ export class DealsService {
 
 	async setStage(input: SetStageInput, actingUserId: string) {
 		const closedReason = input.closedReason?.trim();
-		const closed = isClosedStage(input.stage);
 		const transition = await this.agent.withCrmEvents(async (tx, emit) => {
-			const [deal] = await tx.$queryRaw<
-				Array<{ id: string; stage: DealStage; companyId: string }>
+			const [locked] = await tx.$queryRaw<
+				Array<{ id: string; stageId: string; companyId: string }>
 			>`
-				SELECT id, stage, "companyId"
+				SELECT id, "stageId", "companyId"
 				FROM deal
 				WHERE id = ${input.id}
 				FOR UPDATE
 			`;
 
-			if (!deal) {
+			if (!locked) {
 				throw new NotFoundException(`No deal with id ${input.id}.`);
 			}
+			const current = await tx.pipelineStage.findUniqueOrThrow({
+				where: { id: locked.stageId },
+				select: { outcome: true },
+			});
+			const deal: typeof locked & { outcome: StageOutcome } = {
+				...locked,
+				outcome: current.outcome,
+			};
 
-			if (deal.stage === input.stage) {
+			if (deal.stageId === input.stageId) {
+				const stage = await tx.pipelineStage.findUniqueOrThrow({
+					where: { id: deal.stageId },
+					select: STAGE_SELECT,
+				});
 				return {
 					changed: false as const,
 					deal,
-					updated: { id: deal.id, stage: deal.stage },
+					updated: { id: deal.id, stage },
 					now: null,
 				};
 			}
-			if (LOSING.has(input.stage) && !closedReason) {
+
+			const stage = await tx.pipelineStage.findUnique({
+				where: { id: input.stageId },
+				select: { ...STAGE_SELECT, archivedAt: true },
+			});
+			if (!stage) {
+				throw new NotFoundException(`No stage with id ${input.stageId}.`);
+			}
+			if (stage.archivedAt) {
+				throw new BadRequestException(
+					"That stage is archived. Choose a stage that is still in use.",
+				);
+			}
+			if (isLosingOutcome(stage.outcome) && !closedReason) {
 				throw new BadRequestException(
 					"Say why it was lost. A closed-lost deal with no reason teaches nobody anything.",
 				);
 			}
 
+			const closed = isClosedOutcome(stage.outcome);
+			const wasClosed = isClosedOutcome(deal.outcome);
 			const now = new Date();
 			const updated = await tx.deal.update({
 				where: { id: input.id },
 				data: {
-					stage: input.stage,
+					stageId: stage.id,
 					stageChangedAt: now,
 					closedAt: closed ? now : null,
 					closedReason: closed ? (closedReason ?? null) : null,
+					revision: { increment: 1 },
 				},
-				select: { id: true, stage: true },
+				select: {
+					id: true,
+					revision: true,
+					stage: { select: STAGE_SELECT },
+				},
 			});
 			await tx.activity.create({
 				data: {
@@ -531,37 +588,37 @@ export class DealsService {
 					companyId: deal.companyId,
 					dealId: deal.id,
 					createdById: actingUserId,
-					meta: { from: deal.stage, to: input.stage },
+					meta: { from: deal.stageId, to: stage.id },
 				},
 			});
+			const change = {
+				companyId: deal.companyId,
+				revision: updated.revision,
+				from: deal.stageId,
+				to: stage.id,
+				pipelineId: stage.pipelineId,
+				outcome: stage.outcome,
+			};
 			await emit({
 				type: "deal.stage.changed",
 				record: { kind: "deal", id: deal.id },
 				occurredAt: now,
-				data: { companyId: deal.companyId, from: deal.stage, to: input.stage },
+				data: change,
 			});
-			if (!isClosedStage(deal.stage) && closed) {
+			if (!wasClosed && closed) {
 				await emit({
 					type: "deal.closed",
 					record: { kind: "deal", id: deal.id },
 					occurredAt: now,
-					data: {
-						companyId: deal.companyId,
-						from: deal.stage,
-						to: input.stage,
-					},
+					data: change,
 				});
 			}
-			if (isClosedStage(deal.stage) && !closed) {
+			if (wasClosed && !closed) {
 				await emit({
 					type: "deal.opened",
 					record: { kind: "deal", id: deal.id },
 					occurredAt: now,
-					data: {
-						companyId: deal.companyId,
-						from: deal.stage,
-						to: input.stage,
-					},
+					data: change,
 				});
 			}
 
@@ -579,11 +636,45 @@ export class DealsService {
 		this.logger.log({
 			message: "Deal stage changed",
 			dealId: deal.id,
-			from: deal.stage,
-			to: input.stage,
+			from: deal.stageId,
+			to: updated.stage.id,
 		});
 
 		return { ...updated, changed: true };
+	}
+
+	private async entryStage(
+		tx: Prisma.TransactionClient,
+		stageId: string | undefined,
+	) {
+		if (stageId) {
+			const chosen = await tx.pipelineStage.findUnique({
+				where: { id: stageId },
+				select: { ...STAGE_SELECT, archivedAt: true },
+			});
+			if (!chosen) throw new NotFoundException(`No stage with id ${stageId}.`);
+			if (chosen.archivedAt) {
+				throw new BadRequestException(
+					"That stage is archived. Choose a stage that is still in use.",
+				);
+			}
+			return chosen;
+		}
+		const first = await tx.pipelineStage.findFirst({
+			where: {
+				pipelineId: DEFAULT_PIPELINE_ID,
+				outcome: "OPEN",
+				archivedAt: null,
+			},
+			orderBy: { position: "asc" },
+			select: STAGE_SELECT,
+		});
+		if (!first) {
+			throw new BadRequestException(
+				"The default pipeline has no open stage. Add one in Settings → Pipelines.",
+			);
+		}
+		return first;
 	}
 
 	async contactOptions(dealId: string) {
@@ -708,15 +799,22 @@ export class DealsService {
 		actingUserId: string,
 	): Promise<BulkResult> {
 		const closedReason = input.closedReason?.trim();
+		const stage = await this.db.pipelineStage.findUnique({
+			where: { id: input.stageId },
+			select: { outcome: true },
+		});
+		if (!stage) {
+			throw new NotFoundException(`No stage with id ${input.stageId}.`);
+		}
 
-		if (LOSING.has(input.stage) && !closedReason) {
+		if (isLosingOutcome(stage.outcome) && !closedReason) {
 			throw new BadRequestException(
 				"Say why they were lost. A closed-lost deal with no reason teaches nobody anything.",
 			);
 		}
 
 		return runBulk(input.ids, (id) =>
-			this.setStage({ id, stage: input.stage, closedReason }, actingUserId),
+			this.setStage({ id, stageId: input.stageId, closedReason }, actingUserId),
 		);
 	}
 
@@ -771,13 +869,13 @@ export class DealsService {
 		if (owner) and.push(owner);
 
 		if (input.status === "open") {
-			and.push({ stage: { in: [...OPEN_DEAL_STAGES] } });
+			and.push(OPEN_STAGE_WHERE);
 		} else if (input.status === "closed") {
-			and.push({ stage: { in: [...CLOSED_DEAL_STAGES] } });
+			and.push(CLOSED_STAGE_WHERE);
 		}
 
 		if (input.stage.length > 0) {
-			and.push({ stage: { in: input.stage as DealStage[] } });
+			and.push({ stageId: { in: input.stage } });
 		}
 
 		if (input.closing.length > 0) {
@@ -799,24 +897,25 @@ export class DealsService {
 			AND: [this.searchFilter(input.q), archivedFilter(input.archived)],
 		};
 
-		const [owners, stages, fieldFacets, ...closingCounts] = await Promise.all([
+		const [
+			owners,
+			stages,
+			openCount,
+			closedCount,
+			fieldFacets,
+			...closingCounts
+		] = await Promise.all([
 			this.db.deal.groupBy({ by: ["ownerId"], where, _count: { _all: true } }),
-			this.db.deal.groupBy({ by: ["stage"], where, _count: { _all: true } }),
+			this.db.deal.groupBy({ by: ["stageId"], where, _count: { _all: true } }),
+			this.db.deal.count({ where: { AND: [where, OPEN_STAGE_WHERE] } }),
+			this.db.deal.count({ where: { AND: [where, CLOSED_STAGE_WHERE] } }),
 			this.fields.filterFacetCounts("DEAL", where, filterableFields),
 			...CLOSING_WINDOWS.map((window) =>
 				this.db.deal.count({ where: { AND: [where, closingFilter(window)] } }),
 			),
 		]);
 
-		const stageCounts = countsByKey(stages, "stage");
-		const openCount = OPEN_DEAL_STAGES.reduce(
-			(total, stage) => total + (stageCounts[stage] ?? 0),
-			0,
-		);
-		const closedCount = CLOSED_DEAL_STAGES.reduce(
-			(total, stage) => total + (stageCounts[stage] ?? 0),
-			0,
-		);
+		const stageCounts = countsByKey(stages, "stageId");
 
 		return {
 			status: { open: openCount, closed: closedCount },
@@ -870,7 +969,7 @@ function closingFilter(window: ClosingWindow): Prisma.DealWhereInput {
 		case "overdue":
 			return {
 				expectedCloseDate: { lt: now },
-				stage: { in: [...OPEN_DEAL_STAGES] },
+				...OPEN_STAGE_WHERE,
 			};
 		case "this-month":
 			return {

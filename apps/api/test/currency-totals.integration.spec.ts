@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { DealStage, db, RateSource } from "@crm/db";
+import { db, RateSource } from "@crm/db";
 import { normalizeCurrency } from "@crm/db/currency";
+import { DEFAULT_STAGE_IDS } from "@crm/db/pipeline";
 import { SETTINGS_ID, writeReportingCurrency } from "@crm/db/settings";
 import { AgentQueueService } from "../src/agent/agent-queue.service";
 import type { AgentTriggerService } from "../src/agent/agent-trigger.service";
@@ -309,6 +310,7 @@ describe("a converted figure knows which currency it is in", () => {
 
 		const orphan = await db.deal.create({
 			data: {
+				stageId: DEFAULT_STAGE_IDS.demoBooked,
 				name: `Orphan ${suffix}`,
 				companyId,
 				ownerId: userId,
@@ -343,6 +345,7 @@ describe("a converted figure knows which currency it is in", () => {
 			[" usd ", "Usd"].map((currency, index) =>
 				db.deal.create({
 					data: {
+						stageId: DEFAULT_STAGE_IDS.demoBooked,
 						name: `Variant ${index} ${suffix}`,
 						companyId,
 						ownerId: userId,
@@ -414,6 +417,7 @@ describe("a converted figure knows which currency it is in", () => {
 
 		const stranded = await db.deal.create({
 			data: {
+				stageId: DEFAULT_STAGE_IDS.demoBooked,
 				name: `Stranded ${suffix}`,
 				companyId,
 				ownerId: userId,
@@ -465,15 +469,15 @@ describe("the dashboard only values what it can convert", () => {
 		await db.user.deleteMany({ where: { id: analystId } });
 	});
 
-	async function stale(name: string, stage: DealStage) {
-		const closed = stage === DealStage.CLOSED_WON;
+	async function stale(name: string, stageId: string) {
+		const closed = stageId === DEFAULT_STAGE_IDS.closedWon;
 
 		return db.deal.create({
 			data: {
 				name: `${name} ${suffix}`,
 				companyId,
 				ownerId: analystId,
-				stage,
+				stageId,
 				amount: 9_000,
 				currency: "USD",
 				baseAmount: 9_000,
@@ -493,10 +497,10 @@ describe("the dashboard only values what it can convert", () => {
 			ownerId: analystId,
 			amountCents: 10_000,
 			currency: "USD",
-			stage: DealStage.CLOSED_WON,
+			stageId: DEFAULT_STAGE_IDS.closedWon,
 		});
 
-		const unvalued = await stale("Stale win", DealStage.CLOSED_WON);
+		const unvalued = await stale("Stale win", DEFAULT_STAGE_IDS.closedWon);
 
 		const summary = await dashboard.summary(analystId, { scope: "me" });
 
@@ -516,7 +520,7 @@ describe("the dashboard only values what it can convert", () => {
 			currency: "USD",
 		});
 
-		const unvalued = await stale("Stale open", DealStage.DEMO_BOOKED);
+		const unvalued = await stale("Stale open", DEFAULT_STAGE_IDS.demoBooked);
 
 		const summary = await dashboard.summary(analystId, { scope: "me" });
 
@@ -579,13 +583,17 @@ describe("record sheet money", () => {
 					{
 						companyId: company.id,
 						name: "Closed conversion",
-						stage: DealStage.CLOSED_WON,
+						stageId: DEFAULT_STAGE_IDS.closedWon,
 						amount: 2000,
 						currency: "USD",
 						baseAmount: 2000,
 						baseCurrency: "USD",
 					},
-				].map((deal) => ({ ...deal, ownerId: userId })),
+				].map((deal) => ({
+					stageId: DEFAULT_STAGE_IDS.demoBooked,
+					...deal,
+					ownerId: userId,
+				})),
 			});
 
 			const record = await companies.byId(company.id);

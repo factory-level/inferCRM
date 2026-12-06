@@ -4,9 +4,15 @@ import { CRM_EVENT_CATALOG, type CrmEventType } from "@crm/db/crm-events";
 import { RECORD_ID_COLUMNS } from "@crm/db/fields";
 import { lockIdempotencyKey } from "@crm/db/idempotency";
 import { fieldBackfillPayload } from "@crm/validation/field-backfill";
-import { ForbiddenException, Injectable, Logger } from "@nestjs/common";
+import {
+	ForbiddenException,
+	Injectable,
+	Logger,
+	Optional,
+} from "@nestjs/common";
 import { hasInferopsAuthority } from "../auth/inferops-authority";
 import { InjectDatabase } from "../database/database.constants";
+import { WebhookOutboxService } from "../webhooks/webhook-outbox.service";
 import { AGENT_DISPATCH } from "./agent-dispatch.config";
 import { bridge } from "./bridge";
 
@@ -49,7 +55,10 @@ export class AgentTriggerService {
 	private readonly logger = new Logger(AgentTriggerService.name);
 	private readonly cancellationsDelivered = new Set<string>();
 
-	constructor(@InjectDatabase() private readonly db: Db) {}
+	constructor(
+		@InjectDatabase() private readonly db: Db,
+		@Optional() private readonly webhooks?: WebhookOutboxService,
+	) {}
 
 	async companyCreated(
 		companyId: string,
@@ -206,16 +215,21 @@ export class AgentTriggerService {
 		) => Promise<Result>,
 	): Promise<Result> {
 		let queued: CrmEventInput[] = [];
+		let deliveries: string[] = [];
 		const result = await this.db.$transaction(async (tx) => {
 			const pending: CrmEventInput[] = [];
+			const emitted: CrmEventInput[] = [];
 			const completed = await work(tx, async (input) => {
+				emitted.push(input);
 				if (hasInferopsAuthority()) return;
 				pending.push(input);
 			});
 			await this.createEventTasks(tx, pending);
+			deliveries = (await this.webhooks?.record(tx, emitted)) ?? [];
 			queued = pending;
 			return completed;
 		});
+		if (deliveries.length > 0) void this.webhooks?.deliverRecorded(deliveries);
 
 		for (const input of queued) {
 			this.logger.log({
