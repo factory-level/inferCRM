@@ -7,6 +7,7 @@ import {
 	it,
 } from "bun:test";
 import { db, type FieldEntity } from "@crm/db";
+import { DEFAULT_STAGE_IDS } from "@crm/db/pipeline";
 import { AgentQueueService } from "../src/agent/agent-queue.service";
 import { AgentTriggerService } from "../src/agent/agent-trigger.service";
 import { CompaniesService } from "../src/companies/companies.service";
@@ -598,7 +599,12 @@ describe("a record update that fails", () => {
 		});
 
 		const deal = await db.deal.create({
-			data: { name: `Spec deal ${suffix}`, companyId, ownerId },
+			data: {
+				name: `Spec deal ${suffix}`,
+				companyId,
+				ownerId,
+				stageId: DEFAULT_STAGE_IDS.demoBooked,
+			},
 			select: { id: true },
 		});
 

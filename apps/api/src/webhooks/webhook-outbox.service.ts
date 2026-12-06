@@ -1,0 +1,271 @@
+import { randomUUID } from "node:crypto";
+import { type Db, Prisma, StageOutcome, WebhookDeliveryStatus } from "@crm/db";
+import {
+	INFEROPS_WEBHOOK_HEADERS,
+	type InferopsWebhookEvent,
+	type InferopsWebhookPayload,
+	parseInferopsWebhookPayload,
+} from "@crm/validation/inferops-webhook";
+import { Injectable, Logger } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { z } from "zod";
+import type { CrmEventInput } from "../agent/agent-trigger.service";
+import type { EnvironmentVariables } from "../config/env.validation";
+import { InjectDatabase } from "../database/database.constants";
+import { signWebhook } from "./webhook-signature";
+import { retryDelayMs, WEBHOOKS } from "./webhooks-config";
+
+const stageOutcome = z.enum(
+	Object.values(StageOutcome) as [StageOutcome, ...StageOutcome[]],
+);
+
+const dealCreatedData = z.object({
+	stageId: z.string().min(1),
+	pipelineId: z.string().min(1),
+	outcome: stageOutcome,
+});
+
+const dealStageChangedData = z.object({
+	from: z.string().min(1).nullable(),
+	to: z.string().min(1),
+	pipelineId: z.string().min(1),
+	outcome: stageOutcome,
+});
+
+const WIRE_OUTCOME = {
+	OPEN: "open",
+	WON: "won",
+	LOST: "lost",
+} as const satisfies Record<StageOutcome, string>;
+
+type WebhookTarget = { url: string; secret: string };
+
+type ClaimedDelivery = {
+	id: string;
+	event: string;
+	payload: Prisma.JsonValue;
+	attempts: number;
+	createdAt: Date;
+};
+
+export type DeliveryRunResult = {
+	attempted: number;
+	delivered: number;
+	retrying: number;
+	failed: number;
+};
+
+const EMPTY_RUN: DeliveryRunResult = {
+	attempted: 0,
+	delivered: 0,
+	retrying: 0,
+	failed: 0,
+};
+
+export function webhookPayloadFor(
+	input: CrmEventInput,
+	id: string,
+): InferopsWebhookPayload | null {
+	if (input.type === "deal.created") {
+		const data = dealCreatedData.parse(input.data);
+		return wirePayload(id, "deal.created", input, {
+			stageId: data.stageId,
+			pipelineId: data.pipelineId,
+			outcome: data.outcome,
+			previousStageId: null,
+		});
+	}
+	if (input.type === "deal.stage.changed") {
+		const data = dealStageChangedData.parse(input.data);
+		return wirePayload(id, "deal.stage_changed", input, {
+			stageId: data.to,
+			pipelineId: data.pipelineId,
+			outcome: data.outcome,
+			previousStageId: data.from,
+		});
+	}
+	return null;
+}
+
+function wirePayload(
+	id: string,
+	type: InferopsWebhookEvent,
+	input: CrmEventInput,
+	stage: {
+		stageId: string;
+		pipelineId: string;
+		outcome: StageOutcome;
+		previousStageId: string | null;
+	},
+): InferopsWebhookPayload {
+	return parseInferopsWebhookPayload({
+		id,
+		type,
+		occurredAt: input.occurredAt.toISOString(),
+		data: {
+			dealId: input.record.id,
+			pipelineId: stage.pipelineId,
+			stageId: stage.stageId,
+			outcome: WIRE_OUTCOME[stage.outcome],
+			previousStageId: stage.previousStageId,
+		},
+	});
+}
+
+@Injectable()
+export class WebhookOutboxService {
+	private readonly logger = new Logger(WebhookOutboxService.name);
+	private readonly target: WebhookTarget | null;
+
+	constructor(
+		@InjectDatabase() private readonly db: Db,
+		config: ConfigService<EnvironmentVariables, true>,
+	) {
+		const url = config.get("INFEROPS_WEBHOOK_URL", { infer: true });
+		const secret = config.get("INFEROPS_WEBHOOK_SECRET", { infer: true });
+		this.target = url && secret ? { url, secret } : null;
+		if (Boolean(url) !== Boolean(secret)) {
+			this.logger.warn({
+				message:
+					"INFEROPS_WEBHOOK_URL and INFEROPS_WEBHOOK_SECRET must both be set. The InferOps webhook is off.",
+			});
+		}
+	}
+
+	get enabled(): boolean {
+		return this.target !== null;
+	}
+
+	async record(
+		tx: Prisma.TransactionClient,
+		events: readonly CrmEventInput[],
+	): Promise<string[]> {
+		if (!this.target) return [];
+		const rows = events.flatMap((input) => {
+			const id = randomUUID();
+			const payload = webhookPayloadFor(input, id);
+			return payload ? [{ id, event: payload.type, payload }] : [];
+		});
+		if (rows.length === 0) return [];
+		await tx.webhookDelivery.createMany({ data: rows });
+		return rows.map((row) => row.id);
+	}
+
+	async deliverRecorded(ids: readonly string[]): Promise<void> {
+		if (ids.length === 0) return;
+		try {
+			await this.deliverDue(ids);
+		} catch (error) {
+			this.logger.error(
+				{ message: "Webhook delivery failed to run", deliveries: ids.length },
+				error instanceof Error ? error.stack : undefined,
+			);
+		}
+	}
+
+	async deliverDue(ids?: readonly string[]): Promise<DeliveryRunResult> {
+		if (!this.target) return EMPTY_RUN;
+		const target = this.target;
+		const only =
+			ids === undefined
+				? Prisma.empty
+				: Prisma.sql`AND id = ANY(${[...ids]}::text[])`;
+		const claimed = await this.db.$queryRaw<ClaimedDelivery[]>`
+			UPDATE "webhookDelivery"
+			SET "attempts" = "attempts" + 1,
+				"lastAttemptAt" = now(),
+				"nextAttemptAt" = now() + make_interval(secs => ${WEBHOOKS.delivery.leaseMs / 1000})
+			WHERE id IN (
+				SELECT id FROM "webhookDelivery"
+				WHERE status = 'PENDING' AND "nextAttemptAt" <= now() ${only}
+				ORDER BY "createdAt", id
+				LIMIT ${WEBHOOKS.delivery.batchSize}
+				FOR UPDATE SKIP LOCKED
+			)
+			RETURNING id, event, payload, attempts, "createdAt"
+		`;
+
+		const result = { ...EMPTY_RUN, attempted: claimed.length };
+		claimed.sort(
+			(a, b) =>
+				a.createdAt.getTime() - b.createdAt.getTime() ||
+				a.id.localeCompare(b.id),
+		);
+		for (const delivery of claimed) {
+			const outcome = await this.send(target, delivery);
+			result[outcome] += 1;
+		}
+		return result;
+	}
+
+	private async send(
+		target: WebhookTarget,
+		delivery: ClaimedDelivery,
+	): Promise<"delivered" | "retrying" | "failed"> {
+		const payload = parseInferopsWebhookPayload(delivery.payload);
+		const rawBody = JSON.stringify(payload);
+		const timestamp = Math.floor(Date.now() / 1000);
+		let statusCode: number | null = null;
+		let failure: string | null = null;
+
+		try {
+			const response = await fetch(target.url, {
+				method: "POST",
+				redirect: "manual",
+				signal: AbortSignal.timeout(WEBHOOKS.delivery.timeoutMs),
+				headers: {
+					"content-type": "application/json",
+					[INFEROPS_WEBHOOK_HEADERS.delivery]: delivery.id,
+					[INFEROPS_WEBHOOK_HEADERS.event]: payload.type,
+					[INFEROPS_WEBHOOK_HEADERS.timestamp]: String(timestamp),
+					[INFEROPS_WEBHOOK_HEADERS.signature]: signWebhook(
+						target.secret,
+						timestamp,
+						rawBody,
+					),
+				},
+				body: rawBody,
+			});
+			statusCode = response.status;
+			await response.body?.cancel();
+			if (response.ok) {
+				await this.db.webhookDelivery.update({
+					where: { id: delivery.id },
+					data: {
+						status: WebhookDeliveryStatus.DELIVERED,
+						deliveredAt: new Date(),
+						lastStatusCode: statusCode,
+						lastError: null,
+					},
+				});
+				return "delivered";
+			}
+			failure = `HTTP ${statusCode}`;
+		} catch (error) {
+			failure = error instanceof Error ? error.name : "Unknown error";
+		}
+
+		const exhausted = delivery.attempts >= WEBHOOKS.delivery.maxAttempts;
+		await this.db.webhookDelivery.update({
+			where: { id: delivery.id },
+			data: {
+				status: exhausted
+					? WebhookDeliveryStatus.FAILED
+					: WebhookDeliveryStatus.PENDING,
+				nextAttemptAt: new Date(Date.now() + retryDelayMs(delivery.attempts)),
+				lastStatusCode: statusCode,
+				lastError: failure.slice(0, WEBHOOKS.delivery.lastErrorMaxLength),
+			},
+		});
+		this.logger.warn({
+			message: exhausted
+				? "Webhook delivery failed for good"
+				: "Webhook delivery will retry",
+			deliveryId: delivery.id,
+			event: delivery.event,
+			attempts: delivery.attempts,
+			statusCode,
+		});
+		return exhausted ? "failed" : "retrying";
+	}
+}

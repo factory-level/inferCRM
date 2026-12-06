@@ -28,6 +28,7 @@ import { logAuthRoute } from "./logging/request-logger.middleware";
 import { MailboxModule } from "./mailbox/mailbox.module";
 import { McpModule } from "./mcp/mcp.module";
 import { MicrosoftModule } from "./microsoft/microsoft.module";
+import { PipelinesModule } from "./pipelines/pipelines.module";
 import { SavedViewsModule } from "./saved-views/saved-views.module";
 import { SearchModule } from "./search/search.module";
 import { SettingsModule } from "./settings/settings.module";
@@ -38,6 +39,7 @@ import { TelemetryModule } from "./telemetry/telemetry.module";
 import { TrackingModule } from "./tracking/tracking.module";
 import { TrpcModule } from "./trpc/trpc.module";
 import { UsersModule } from "./users/users.module";
+import { WebhooksModule } from "./webhooks/webhooks.module";
 import { WorkspaceModule } from "./workspace/workspace.module";
 
 @Module({
@@ -62,6 +64,8 @@ import { WorkspaceModule } from "./workspace/workspace.module";
 		ConversationsModule,
 		CurrencyModule,
 		DealsModule,
+		PipelinesModule,
+		WebhooksModule,
 		FieldsModule,
 		ActivitiesModule,
 		AgentModule,

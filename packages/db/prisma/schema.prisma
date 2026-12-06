@@ -291,14 +291,63 @@ model RateLimit {
   @@map("rateLimit")
 }
 
-enum DealStage {
-  DEMO_BOOKED
-  QUALIFIED_TO_BUY
-  UNQUALIFIED_TO_BUY
-  DECISION_MAKER_BOUGHT_IN
-  CONTRACT_SENT
-  CLOSED_WON
-  CLOSED_LOST
+enum StageOutcome {
+  OPEN
+  WON
+  LOST
+}
+
+model Pipeline {
+  id         String          @id @default(cuid())
+  name       String
+  position   Int
+  archivedAt DateTime?
+  stages     PipelineStage[]
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@index([position])
+  @@map("pipeline")
+}
+
+model PipelineStage {
+  id         String       @id @default(cuid())
+  pipelineId String
+  pipeline   Pipeline     @relation(fields: [pipelineId], references: [id], onDelete: Restrict)
+  name       String
+  position   Int
+  outcome    StageOutcome
+  archivedAt DateTime?
+  deals      Deal[]
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@index([pipelineId, position])
+  @@index([outcome])
+  @@map("pipelineStage")
+}
+
+enum WebhookDeliveryStatus {
+  PENDING
+  DELIVERED
+  FAILED
+}
+
+model WebhookDelivery {
+  id             String                @id
+  event          String
+  payload        Json
+  status         WebhookDeliveryStatus @default(PENDING)
+  attempts       Int                   @default(0)
+  nextAttemptAt  DateTime              @default(now())
+  lastAttemptAt  DateTime?
+  lastStatusCode Int?
+  lastError      String?
+  deliveredAt    DateTime?
+  createdAt      DateTime              @default(now())
+
+  @@index([status, nextAttemptAt])
+  @@map("webhookDelivery")
 }
 
 enum ActivityType {
@@ -1060,7 +1109,8 @@ model Deal {
   ownerId       String
   owner         User                @relation("DealOwner", fields: [ownerId], references: [id])
 
-  stage             DealStage @default(DEMO_BOOKED)
+  stageId           String
+  stage             PipelineStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
   stageChangedAt    DateTime  @default(now())
   amount            Decimal?  @db.Decimal(14, 2)
   currency          String    @default("USD")
@@ -1084,7 +1134,7 @@ model Deal {
 
   @@index([companyId])
   @@index([ownerId])
-  @@index([stage])
+  @@index([stageId])
   @@index([expectedCloseDate])
   @@index([lastActivityAt])
   @@index([baseAmount])

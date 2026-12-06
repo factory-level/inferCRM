@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { db, RecordSource } from "@crm/db";
+import { DEFAULT_STAGE_IDS } from "@crm/db/pipeline";
 import { AgentQueueService } from "../src/agent/agent-queue.service";
 import { AgentTriggerService } from "../src/agent/agent-trigger.service";
 import { CompaniesService } from "../src/companies/companies.service";
@@ -258,7 +259,12 @@ describe("purging a company", () => {
 			companyId: company.id,
 		});
 		const deal = await db.deal.create({
-			data: { name: "Doomed deal", companyId: company.id, ownerId: userId },
+			data: {
+				name: "Doomed deal",
+				companyId: company.id,
+				ownerId: userId,
+				stageId: DEFAULT_STAGE_IDS.demoBooked,
+			},
 			select: { id: true },
 		});
 
@@ -296,7 +302,12 @@ describe("the activity stamps a purge leaves behind", () => {
 			companyId: company.id,
 		});
 		const deal = await db.deal.create({
-			data: { name: "Stamped deal", companyId: company.id, ownerId: userId },
+			data: {
+				name: "Stamped deal",
+				companyId: company.id,
+				ownerId: userId,
+				stageId: DEFAULT_STAGE_IDS.demoBooked,
+			},
 			select: { id: true },
 		});
 
@@ -344,7 +355,12 @@ describe("the activity stamps a purge leaves behind", () => {
 			companyId: company.id,
 		});
 		const deal = await db.deal.create({
-			data: { name: "Orphaned deal", companyId: company.id, ownerId: userId },
+			data: {
+				name: "Orphaned deal",
+				companyId: company.id,
+				ownerId: userId,
+				stageId: DEFAULT_STAGE_IDS.demoBooked,
+			},
 			select: { id: true },
 		});
 

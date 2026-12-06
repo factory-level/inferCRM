@@ -1,56 +1,74 @@
-import { DealStage } from "@crm/db/enums";
+"use client";
+
 import type { StatusTone } from "@crm/ui/components/status-indicator";
 import { type ChartColor, stageChartColor } from "@crm/ui/lib/chart-config";
+import { useQuery } from "@tanstack/react-query";
+import { useTRPC } from "@/lib/trpc/client";
 
-const ORDER = [
-	DealStage.DEMO_BOOKED,
-	DealStage.QUALIFIED_TO_BUY,
-	DealStage.DECISION_MAKER_BOUGHT_IN,
-	DealStage.CONTRACT_SENT,
-	DealStage.CLOSED_WON,
-	DealStage.CLOSED_LOST,
-	DealStage.UNQUALIFIED_TO_BUY,
-] as const;
+export type StageOutcome = "OPEN" | "WON" | "LOST";
 
-type DealStagePresentation = Record<
-	DealStage,
-	{ label: string; tone: StatusTone }
->;
-
-const PRESENTATION: DealStagePresentation = {
-	DEMO_BOOKED: { label: "Demo booked", tone: "neutral" },
-	QUALIFIED_TO_BUY: { label: "Qualified to buy", tone: "info" },
-	DECISION_MAKER_BOUGHT_IN: { label: "Decision maker in", tone: "info" },
-	CONTRACT_SENT: { label: "Contract sent", tone: "warning" },
-	CLOSED_WON: { label: "Closed won", tone: "success" },
-	CLOSED_LOST: { label: "Closed lost", tone: "error" },
-	UNQUALIFIED_TO_BUY: { label: "Unqualified", tone: "neutral" },
+export type DealStage = {
+	id: string;
+	name: string;
+	outcome: StageOutcome;
+	pipelineId: string;
+	position: number;
 };
 
-export const OPEN_STAGES = ORDER.slice(0, 4) as readonly DealStage[];
+export type PipelineStages = {
+	id: string;
+	name: string;
+	stages: DealStage[];
+};
 
-export const LOSING_STAGES: readonly DealStage[] = [
-	DealStage.CLOSED_LOST,
-	DealStage.UNQUALIFIED_TO_BUY,
-];
-
-export const DEAL_STAGE_OPTIONS = ORDER.map((value) => ({
-	value,
-	label: PRESENTATION[value].label,
-}));
-
-export function isClosedStage(stage: DealStage): boolean {
-	return !OPEN_STAGES.includes(stage);
+export function isClosedStage(stage: Pick<DealStage, "outcome">): boolean {
+	return stage.outcome !== "OPEN";
 }
 
-export function dealStageChartColor(stage: DealStage): ChartColor {
-	return stageChartColor(OPEN_STAGES.indexOf(stage));
+export function isLosingStage(stage: Pick<DealStage, "outcome">): boolean {
+	return stage.outcome === "LOST";
 }
 
-export function dealStageLabel(stage: DealStage): string {
-	return PRESENTATION[stage].label;
+export function dealStageTone(
+	stage: Pick<DealStage, "outcome" | "position">,
+): StatusTone {
+	if (stage.outcome === "WON") return "success";
+	if (stage.outcome === "LOST") return "error";
+	return stage.position === 0 ? "neutral" : "info";
 }
 
-export function dealStagePresentation(stage: DealStage) {
-	return PRESENTATION[stage];
+export function dealStageChartColor(
+	stage: Pick<DealStage, "position">,
+): ChartColor {
+	return stageChartColor(stage.position);
+}
+
+export function usePipelines(): PipelineStages[] {
+	const trpc = useTRPC();
+	const query = useQuery({
+		...trpc.pipelines.list.queryOptions({ archived: false }),
+		staleTime: 60_000,
+	});
+	return query.data ?? [];
+}
+
+export function useStageOptions(pipelineId?: string): DealStage[] {
+	const pipelines = usePipelines();
+	return pipelines
+		.filter((pipeline) => !pipelineId || pipeline.id === pipelineId)
+		.flatMap((pipeline) => pipeline.stages);
+}
+
+export function useStageNames(): (id: string) => string {
+	const trpc = useTRPC();
+	const query = useQuery({
+		...trpc.pipelines.list.queryOptions({ archived: true }),
+		staleTime: 60_000,
+	});
+	const names = new Map(
+		(query.data ?? []).flatMap((pipeline) =>
+			pipeline.stages.map((stage) => [stage.id, stage.name] as const),
+		),
+	);
+	return (id) => names.get(id) ?? id;
 }
