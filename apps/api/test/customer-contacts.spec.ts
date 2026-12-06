@@ -349,6 +349,28 @@ describe("concurrent writes", () => {
 		await db.company.deleteMany({ where: { domain: { in: raceDomains } } });
 	});
 
+	it("a primary assignment waits for an unlink in flight, then refuses", async () => {
+		const { customer, person } = await external();
+		let assign: Promise<unknown> = Promise.resolve();
+		await db.$transaction(async (tx) => {
+			await tx.$queryRaw`SELECT "id" FROM "company" WHERE "id" = ${customer} FOR NO KEY UPDATE`;
+			await tx.$queryRaw`SELECT "id" FROM "contact" WHERE "id" = ${person} FOR NO KEY UPDATE`;
+			await tx.companyContact.deleteMany({
+				where: { companyId: customer, contactId: person },
+			});
+			assign = companies.setPrimaryContact(customer, person);
+			expect(await settledWithin(assign, 300)).toBe(false);
+		});
+		await expect(assign).rejects.toBeInstanceOf(BadRequestException);
+		expect(await isLinkedToCustomer(db, customer, person)).toBe(false);
+		const company = await db.company.findUnique({
+			where: { id: customer },
+			select: { primaryContactId: true },
+		});
+		expect(company?.primaryContactId).toBeNull();
+		await db.company.deleteMany({ where: { domain: { in: raceDomains } } });
+	});
+
 	it("unlink waits for an employer change in flight, then refuses", async () => {
 		const { customer, person } = await external();
 		let unlink: Promise<unknown> = Promise.resolve();

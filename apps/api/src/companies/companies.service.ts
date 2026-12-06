@@ -767,29 +767,32 @@ export class CompaniesService {
 	}
 
 	async setPrimaryContact(companyId: string, contactId: string | null) {
-		if (contactId) {
-			const contact = await this.db.contact.findUnique({
-				where: { id: contactId },
-				select: { companyId: true },
-			});
-			if (!contact) {
-				throw new NotFoundException(`No contact with id ${contactId}.`);
-			}
-			if (
-				contact.companyId !== companyId &&
-				!(await isLinkedToCustomer(this.db, companyId, contactId))
-			) {
-				throw new BadRequestException(
-					"That contact does not work at this company and is not linked to it.",
-				);
-			}
-		}
-
 		try {
-			return await this.db.company.update({
-				where: { id: companyId },
-				data: { primaryContactId: contactId },
-				select: { id: true, primaryContactId: true },
+			return await this.db.$transaction(async (tx) => {
+				await tx.$queryRaw`SELECT "id" FROM "company" WHERE "id" = ${companyId} FOR NO KEY UPDATE`;
+				if (contactId) {
+					await tx.$queryRaw`SELECT "id" FROM "contact" WHERE "id" = ${contactId} FOR NO KEY UPDATE`;
+					const contact = await tx.contact.findUnique({
+						where: { id: contactId },
+						select: { companyId: true },
+					});
+					if (!contact) {
+						throw new NotFoundException(`No contact with id ${contactId}.`);
+					}
+					if (
+						contact.companyId !== companyId &&
+						!(await isLinkedToCustomer(tx, companyId, contactId))
+					) {
+						throw new BadRequestException(
+							"That contact does not work at this company and is not linked to it.",
+						);
+					}
+				}
+				return tx.company.update({
+					where: { id: companyId },
+					data: { primaryContactId: contactId },
+					select: { id: true, primaryContactId: true },
+				});
 			});
 		} catch (error) {
 			throw this.translate(error, companyId);

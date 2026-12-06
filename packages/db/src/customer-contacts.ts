@@ -282,7 +282,7 @@ export async function unlinkCustomerContact(
 }
 
 export async function isLinkedToCustomer(
-	db: Db,
+	db: Reader,
 	companyId: string,
 	contactId: string,
 ): Promise<boolean> {
