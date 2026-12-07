@@ -103,6 +103,14 @@ describe("searching deals by when they were created", () => {
 		expect(result.total).toBe(3);
 	});
 
+	it("counts the facets within the range too", async () => {
+		const ranged = await list({ createdFrom: FROM, createdTo: TO });
+		expect(ranged.facetCounts.owner).toEqual({ [userId]: 3 });
+
+		const plain = await list({});
+		expect(plain.facetCounts.owner).toEqual({ [userId]: 5 });
+	});
+
 	it("counts the range in total, whatever the page size", async () => {
 		const result = await list({
 			createdFrom: FROM,
