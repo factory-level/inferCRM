@@ -155,14 +155,25 @@ describe("searching deals by when they were created", () => {
 		expect(plain.total).toBe(5);
 	});
 
-	it("refuses an empty or backwards range and a date that isn't an instant", () => {
+	it("refuses a backwards range and a date that isn't an instant", () => {
 		for (const bad of [
 			{ createdFrom: TO, createdTo: FROM },
-			{ createdFrom: FROM, createdTo: FROM },
 			{ createdFrom: "2026-11-01" },
 			{ createdTo: "yesterday" },
 		]) {
 			expect(dealListInput.safeParse(bad).success).toBe(false);
 		}
+	});
+
+	it("reads equal bounds as an empty range: no rows, a total of 0, the range echoed", async () => {
+		expect(
+			dealListInput.safeParse({ createdFrom: FROM, createdTo: FROM }).success,
+		).toBe(true);
+
+		const empty = await list({ createdFrom: FROM, createdTo: FROM });
+
+		expect(empty.rows).toEqual([]);
+		expect(empty.total).toBe(0);
+		expect(empty.createdRange).toEqual({ from: FROM, to: FROM });
 	});
 });

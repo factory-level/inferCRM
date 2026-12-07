@@ -46,8 +46,11 @@ export const dealListInput = listInput
 		(input) =>
 			input.createdFrom === undefined ||
 			input.createdTo === undefined ||
-			Date.parse(input.createdFrom) < Date.parse(input.createdTo),
-		{ message: "createdFrom must be before createdTo.", path: ["createdTo"] },
+			Date.parse(input.createdFrom) <= Date.parse(input.createdTo),
+		{
+			message: "createdFrom must not be after createdTo.",
+			path: ["createdTo"],
+		},
 	);
 
 export type DealListInput = z.infer<typeof dealListInput>;
