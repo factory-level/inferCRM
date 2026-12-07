@@ -26,14 +26,32 @@ export const CLOSING_WINDOWS = [
 
 export type ClosingWindow = (typeof CLOSING_WINDOWS)[number];
 
-export const dealListInput = listInput.extend({
-	status: z.string().default("all"),
-	owner: z.array(z.string()).default([]),
-	stage: z.array(z.string()).default([]),
-	closing: z.array(z.string()).default([]),
-	fields: z.record(z.string(), z.array(z.string())).default({}),
-	archived: z.boolean().default(false),
-});
+export const dealListInput = listInput
+	.extend({
+		status: z.string().default("all"),
+		owner: z.array(z.string()).default([]),
+		stage: z.array(z.string()).default([]),
+		closing: z.array(z.string()).default([]),
+		fields: z.record(z.string(), z.array(z.string())).default({}),
+		archived: z.boolean().default(false),
+		/**
+		 * Only deals created at or after this instant (ISO 8601). With `createdTo`, a created range:
+		 * `total` then counts the deals in it, so a caller counting a period reads one page, not all.
+		 */
+		createdFrom: z.iso.datetime({ offset: true }).optional(),
+		/** Only deals created before this instant (exclusive). */
+		createdTo: z.iso.datetime({ offset: true }).optional(),
+	})
+	.refine(
+		(input) =>
+			input.createdFrom === undefined ||
+			input.createdTo === undefined ||
+			Date.parse(input.createdFrom) <= Date.parse(input.createdTo),
+		{
+			message: "createdFrom must not be after createdTo.",
+			path: ["createdTo"],
+		},
+	);
 
 export type DealListInput = z.infer<typeof dealListInput>;
 
@@ -211,6 +229,13 @@ const dealListRowOutput = z.object({
 export const dealListOutput = z.object({
 	rows: z.array(dealListRowOutput),
 	total: z.number(),
+	/**
+	 * The created range applied, echoed only when the input asked for one. A caller can tell an
+	 * instance that filtered from an older one that ignored the unknown keys and didn't.
+	 */
+	createdRange: z
+		.object({ from: z.string().nullable(), to: z.string().nullable() })
+		.optional(),
 	facetCounts: z.record(z.string(), z.record(z.string(), z.number())),
 	openValueCents: z.number().nullable(),
 	reportingCurrency: z.string(),

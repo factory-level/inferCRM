@@ -56,6 +56,7 @@ import type {
 	DealCreateInput,
 	DealDetachContactInput,
 	DealListInput,
+	DealListResult,
 	DealUpdateInput,
 	SetStageInput,
 } from "./deals.contracts";
@@ -185,6 +186,7 @@ export class DealsService {
 			),
 			total,
 			facetCounts,
+			...createdRangeEcho(input),
 			openValueCents: toCents(openValue._sum.baseAmount),
 			reportingCurrency: base,
 			unconverted,
@@ -862,6 +864,7 @@ export class DealsService {
 		const and: Prisma.DealWhereInput[] = [
 			this.searchFilter(input.q),
 			archivedFilter(input.archived),
+			createdFilter(input),
 			...this.fields.fieldFilters(filterableFields, input.fields),
 		];
 
@@ -894,7 +897,11 @@ export class DealsService {
 		filterableFields: FieldDefinitionWithOptions[],
 	) {
 		const where: Prisma.DealWhereInput = {
-			AND: [this.searchFilter(input.q), archivedFilter(input.archived)],
+			AND: [
+				this.searchFilter(input.q),
+				archivedFilter(input.archived),
+				createdFilter(input),
+			],
 		};
 
 		const [
@@ -997,4 +1004,30 @@ function parseDate(value: string | null | undefined): Date | null {
 		throw new BadRequestException(`"${value}" is not a date.`);
 	}
 	return date;
+}
+
+/** The created range as a filter (`createdFrom` inclusive, `createdTo` exclusive); none without one. */
+function createdFilter(
+	input: Pick<DealListInput, "createdFrom" | "createdTo">,
+): Prisma.DealWhereInput {
+	const createdAt: Prisma.DateTimeFilter = {};
+	if (input.createdFrom !== undefined)
+		createdAt.gte = new Date(input.createdFrom);
+	if (input.createdTo !== undefined) createdAt.lt = new Date(input.createdTo);
+	return input.createdFrom === undefined && input.createdTo === undefined
+		? {}
+		: { createdAt };
+}
+
+/** The range applied, as normalized instants, echoed only when one was asked for. */
+function createdRangeEcho(
+	input: Pick<DealListInput, "createdFrom" | "createdTo">,
+): Pick<DealListResult, "createdRange"> {
+	if (input.createdFrom === undefined && input.createdTo === undefined)
+		return {};
+	const iso = (value: string | undefined) =>
+		value === undefined ? null : new Date(value).toISOString();
+	return {
+		createdRange: { from: iso(input.createdFrom), to: iso(input.createdTo) },
+	};
 }
