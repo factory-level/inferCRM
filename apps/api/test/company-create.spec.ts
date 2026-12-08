@@ -121,6 +121,10 @@ describe("creating a company", () => {
 	});
 
 	it("refuses a description or city over its limit, and an unknown source", () => {
+		expect(COMPANY_CREATE).toEqual({
+			description: { maxLength: 2000 },
+			city: { maxLength: 120 },
+		});
 		const base = { name: "Too long" };
 		expect(
 			companyCreateInput.safeParse({
