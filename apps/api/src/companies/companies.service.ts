@@ -344,6 +344,9 @@ export class CompaniesService {
 					domain,
 					website: domain ? `https://${domain}` : null,
 					ownerId: input.ownerId ?? null,
+					description: input.description || null,
+					city: input.city || null,
+					source: input.source,
 				},
 				select: { id: true, name: true, domain: true, createdAt: true },
 			});

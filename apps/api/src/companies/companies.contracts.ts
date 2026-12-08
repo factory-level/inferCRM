@@ -10,6 +10,7 @@ import { bulkIdsInput } from "../crm/bulk";
 import { fieldEntity, recordFieldValues } from "../fields/fields.contracts";
 import { stageOutput } from "../pipelines/pipelines.contracts";
 import { activityFacetInput, listInput } from "../trpc/list-input";
+import { COMPANY_CREATE } from "./companies-config";
 
 export const companyListInput = listInput.extend({
 	owner: z.array(z.string()).default([]),
@@ -23,10 +24,31 @@ export const companyListInput = listInput.extend({
 
 export type CompanyListInput = z.infer<typeof companyListInput>;
 
+const companyRecordSource = z.enum(
+	Object.values(RecordSource) as [RecordSource, ...RecordSource[]],
+);
+
 export const companyCreateInput = z.object({
 	name: z.string().trim().min(1, "A company needs a name."),
 	domain: z.string().trim().optional(),
 	ownerId: z.string().nullable().optional(),
+	description: z
+		.string()
+		.trim()
+		.max(
+			COMPANY_CREATE.description.maxLength,
+			`A description has at most ${COMPANY_CREATE.description.maxLength} characters.`,
+		)
+		.optional(),
+	city: z
+		.string()
+		.trim()
+		.max(
+			COMPANY_CREATE.city.maxLength,
+			`A city has at most ${COMPANY_CREATE.city.maxLength} characters.`,
+		)
+		.optional(),
+	source: companyRecordSource.optional(),
 });
 
 export type CompanyCreateInput = z.infer<typeof companyCreateInput>;
@@ -78,10 +100,6 @@ export type CompanyBulkOwnerInput = z.infer<typeof companyBulkOwnerInput>;
 
 const companyEnrichmentStatus = z.enum(
 	Object.values(EnrichmentStatus) as [EnrichmentStatus, ...EnrichmentStatus[]],
-);
-
-const companyRecordSource = z.enum(
-	Object.values(RecordSource) as [RecordSource, ...RecordSource[]],
 );
 
 const companyFieldType = z.enum(FIELD_TYPES);
