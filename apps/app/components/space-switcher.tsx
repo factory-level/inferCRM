@@ -2,8 +2,8 @@
 
 import {
 	type ActiveSpaceView,
+	acceptSwitch,
 	takeRead,
-	takeWrite,
 } from "@crm/auth/active-space-view";
 import { Button } from "@crm/ui/components/button";
 import {
@@ -16,7 +16,7 @@ import {
 } from "@crm/ui/components/dropdown-menu";
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useReducer, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useHydrated } from "@/lib/use-hydrated";
 
@@ -67,19 +67,6 @@ async function switchSpace(
 	}
 }
 
-type Action =
-	| { kind: "read"; active: SpaceChoice | null; version: string | null }
-	| ({ kind: "write"; spaceId: string; version: string; plan: Plan } & {
-			spaces: SpaceChoice[];
-	  })
-	| { kind: "notice"; notice: ActiveSpaceView["notice"] };
-
-function reduce(view: ActiveSpaceView, action: Action): ActiveSpaceView {
-	if (action.kind === "read") return takeRead(view, action);
-	if (action.kind === "write") return takeWrite(view, action);
-	return { ...view, notice: action.notice };
-}
-
 export function CrmSpaceSwitcher({
 	spaces,
 	own,
@@ -96,14 +83,24 @@ export function CrmSpaceSwitcher({
 	const hydrated = useHydrated();
 	const router = useRouter();
 	const [busy, setBusy] = useState(false);
-	const [view, dispatch] = useReducer(reduce, {
+	const latest = useRef<ActiveSpaceView>({
 		active: readActive,
 		version: readVersion,
 		notice: null,
 	});
+	const [view, setView] = useState(latest.current);
+	const update = useCallback(
+		(next: (current: ActiveSpaceView) => ActiveSpaceView) => {
+			latest.current = next(latest.current);
+			setView(latest.current);
+		},
+		[],
+	);
 	useEffect(() => {
-		dispatch({ kind: "read", active: readActive, version: readVersion });
-	}, [readActive, readVersion]);
+		update((current) =>
+			takeRead(current, { active: readActive, version: readVersion }),
+		);
+	}, [readActive, readVersion, update]);
 	const { active, notice: unavailable } = view;
 
 	useEffect(() => {
@@ -126,15 +123,15 @@ export function CrmSpaceSwitcher({
 			toast.error(`Your Space did not change. ${result.message}`);
 			return;
 		}
-		dispatch({
-			kind: "write",
+		const accepted = acceptSwitch(latest.current, {
 			spaceId: result.activeSpaceId,
 			version: result.activeSpaceVersion,
 			plan: result.plan,
 			spaces,
 		});
-		if (result.plan.kind === "crm") {
-			window.location.assign(result.plan.url);
+		update(() => accepted.view);
+		if (accepted.navigate) {
+			window.location.assign(accepted.navigate);
 			return;
 		}
 		router.refresh();
@@ -143,14 +140,14 @@ export function CrmSpaceSwitcher({
 	const open = (space: SpaceChoice) => {
 		if (activePlan?.kind === "crm") window.location.assign(activePlan.url);
 		else if (activePlan?.kind === "unavailable")
-			dispatch({
-				kind: "notice",
+			update((current) => ({
+				...current,
 				notice: {
 					spaceId: space.id,
 					spaceName: activePlan.spaceName,
 					inferlab: activePlan.inferlab,
 				},
-			});
+			}));
 	};
 
 	if (spaces.length === 0) return null;

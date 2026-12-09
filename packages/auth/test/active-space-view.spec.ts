@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import {
 	type ActiveSpaceView,
+	acceptSwitch,
 	compareVersions,
 	takeRead,
 	takeWrite,
@@ -56,4 +57,38 @@ test("a switch made elsewhere after an unavailable destination clears the notice
 	const elsewhere = takeRead(unavailable, { active: events, version: "7" });
 	expect(elsewhere.active).toEqual(events);
 	expect(elsewhere.notice).toBeNull();
+});
+
+test("a switch navigates to the accepted Space's CRM", () => {
+	const result = acceptSwitch(shown, {
+		spaceId: "events",
+		version: "6",
+		plan: { kind: "crm", url: "http://localhost:3442" },
+		spaces,
+	});
+	expect(result.navigate).toBe("http://localhost:3442");
+	expect(result.view.active).toEqual(events);
+});
+
+test("a switch answer older than the state shown neither applies nor navigates", () => {
+	const newer = takeRead(shown, { active: electronics, version: "9" });
+	const result = acceptSwitch(newer, {
+		spaceId: "events",
+		version: "8",
+		plan: { kind: "crm", url: "http://localhost:3442" },
+		spaces,
+	});
+	expect(result.navigate).toBeNull();
+	expect(result.view).toBe(newer);
+});
+
+test("an accepted switch to a Space without a CRM stays and keeps the notice", () => {
+	const result = acceptSwitch(shown, {
+		spaceId: "electronics",
+		version: "6",
+		plan: { kind: "unavailable", spaceName: "Electronics", inferlab: null },
+		spaces,
+	});
+	expect(result.navigate).toBeNull();
+	expect(result.view.notice?.spaceId).toBe("electronics");
 });

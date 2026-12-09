@@ -65,3 +65,27 @@ export function takeWrite(
 				: null,
 	};
 }
+
+export type SwitchWrite = {
+	spaceId: string;
+	version: string;
+	plan: CrmSwitchPlan;
+	spaces: SpaceChoice[];
+};
+
+export type AcceptedSwitch = {
+	view: ActiveSpaceView;
+	navigate: string | null;
+};
+
+export function acceptSwitch(
+	view: ActiveSpaceView,
+	write: SwitchWrite,
+): AcceptedSwitch {
+	const next = takeWrite(view, write);
+	if (next === view) return { view, navigate: null };
+	return {
+		view: next,
+		navigate: write.plan.kind === "crm" ? write.plan.url : null,
+	};
+}
