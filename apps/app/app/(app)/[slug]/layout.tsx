@@ -9,6 +9,7 @@ import { RecordStackBoundary } from "@/components/crm/record-sheet/record-stack"
 import { CustomerAppSwitcher } from "@/components/customer-app-switcher";
 import { EnrichmentQueue } from "@/components/enrichment-queue";
 import { MobileNavProvider } from "@/components/mobile-nav";
+import { CrmSpaceSwitcher } from "@/components/space-switcher";
 import { WorkspaceNav, WorkspaceNavFallback } from "@/components/workspace-nav";
 import { WorkspaceShell } from "@/components/workspace-shell";
 import { requireMailboxAccess } from "@/lib/session";
@@ -84,6 +85,13 @@ async function WorkspaceAccount({
 
 	return (
 		<HydrateClient>
+			{apps ? (
+				<CrmSpaceSwitcher
+					spaces={apps.spaces}
+					own={apps.own}
+					active={apps.active}
+				/>
+			) : null}
 			{apps ? <CustomerAppSwitcher apps={apps} /> : null}
 			<EnrichmentQueue />
 			<AccountMenu
