@@ -455,14 +455,19 @@ export async function inferopsCompanyApps(sessionId: string, userId: string) {
 
 const activeSpaceSchema = z.object({
 	activeSpaceId: z.string(),
-	activeSpaceUpdatedAt: z.string(),
+	activeSpaceVersion: z.string().regex(/^[0-9]+$/),
 });
 const refusalSchema = z.object({
 	error: z.object({ message: z.string() }),
 });
 
 export type ActiveSpaceSwitch =
-	| { ok: true; plan: ReturnType<typeof crmSwitchPlan> }
+	| {
+			ok: true;
+			plan: ReturnType<typeof crmSwitchPlan>;
+			activeSpaceId: string;
+			activeSpaceVersion: string;
+	  }
 	| { ok: false; status: number; message: string };
 
 export async function inferopsSwitchActiveSpace(
@@ -497,10 +502,12 @@ export async function inferopsSwitchActiveSpace(
 				: `The Space switch failed (${response.status}).`,
 		};
 	}
-	activeSpaceSchema.parse(await response.json());
+	const stored = activeSpaceSchema.parse(await response.json());
 	return {
 		ok: true,
 		plan: crmSwitchPlan(found.apps, spaceId, env.inferops.spaceId),
+		activeSpaceId: stored.activeSpaceId,
+		activeSpaceVersion: stored.activeSpaceVersion,
 	};
 }
 

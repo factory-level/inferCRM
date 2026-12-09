@@ -4,7 +4,9 @@
 	"private": true,
 	"type": "module",
 	"exports": {
+		"./active-space-view": "./src/active-space-view.ts",
 		"./api-keys": "./src/api-keys.ts",
+		"./app-origin": "./src/app-origin.ts",
 		"./auth": "./src/auth.ts",
 		"./chat-event-crypto": "./src/chat-event-crypto.ts",
 		"./client": "./src/client.ts",

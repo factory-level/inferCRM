@@ -1,3 +1,5 @@
+import { fromAppOrigin } from "@crm/auth/app-origin";
+import { env } from "@crm/auth/env";
 import { inferopsSwitchActiveSpace } from "@crm/auth/inferops";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -5,16 +7,8 @@ import { getSession } from "@/lib/session";
 
 const bodySchema = z.object({ spaceId: z.string().uuid() });
 
-function sameOrigin(request: Request): boolean {
-	const origin = request.headers.get("origin");
-	if (!origin || !URL.canParse(origin)) return false;
-	if (new URL(origin).host !== request.headers.get("host")) return false;
-	const site = request.headers.get("sec-fetch-site");
-	return site === null || site === "same-origin";
-}
-
-export async function POST(request: Request) {
-	if (!sameOrigin(request))
+export async function POST(request: Request): Promise<Response> {
+	if (!fromAppOrigin(request.headers, env.appOrigins))
 		return NextResponse.json(
 			{ message: "This request must come from this CRM." },
 			{ status: 403 },
@@ -37,5 +31,9 @@ export async function POST(request: Request) {
 			{ message: result.message },
 			{ status: result.status },
 		);
-	return NextResponse.json({ plan: result.plan });
+	return NextResponse.json({
+		plan: result.plan,
+		activeSpaceId: result.activeSpaceId,
+		activeSpaceVersion: result.activeSpaceVersion,
+	});
 }

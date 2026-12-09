@@ -90,6 +90,8 @@ async function WorkspaceAccount({
 					spaces={apps.spaces}
 					own={apps.own}
 					active={apps.active}
+					version={apps.version}
+					activePlan={apps.activePlan}
 				/>
 			) : null}
 			{apps ? <CustomerAppSwitcher apps={apps} /> : null}

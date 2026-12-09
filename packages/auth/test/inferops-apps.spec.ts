@@ -8,6 +8,12 @@ import {
 const apps = companyAppsSchema.parse({
 	tenantId: "company",
 	name: "Company",
+	spaces: [
+		{ spaceId: "electrical", spaceName: "Electrical" },
+		{ spaceId: "drone", spaceName: "Drone" },
+	],
+	activeSpaceId: "drone",
+	activeSpaceVersion: "7",
 	pod: {
 		inferlab: "http://localhost:32700/mind?tab=pages#procedure",
 		inferos: "http://localhost:38487",
@@ -18,36 +24,46 @@ const apps = companyAppsSchema.parse({
 		},
 	},
 });
-test("CRM returns to its exact Space and corresponding Work instance", () => {
-	for (const [space, port] of [
-		["electrical", 32730],
-		["drone", 32731],
-	] as const) {
-		const result = spaceApps(apps, space);
+test("Apps links carry no Space hint, so following one never selects a Space", () => {
+	for (const own of ["electrical", "drone"]) {
+		const result = spaceApps(apps, own);
 		expect(result.pod?.inferlab).toBe(
-			`http://localhost:32700/mind?tab=pages&space=${space}#procedure`,
+			"http://localhost:32700/mind?tab=pages#procedure",
 		);
-		expect(result.pod?.inferos).toBe(`http://localhost:38487/?space=${space}`);
-		expect(result.pod?.work).toBe(`http://localhost:${port}`);
+		expect(result.pod?.inferos).toBe("http://localhost:38487");
+		for (const href of [
+			result.pod?.inferlab,
+			result.pod?.inferos,
+			result.pod?.work,
+		])
+			expect(new URL(href ?? "http://x").searchParams.has("space")).toBe(false);
 	}
 });
-test("missing Space destinations do not fall back to another Work instance", () => {
+test("Work opens the active Space's own Work, whichever Space this CRM serves", () => {
+	expect(spaceApps(apps, "electrical").pod?.work).toBe(
+		"http://localhost:32731",
+	);
+	expect(
+		spaceApps({ ...apps, activeSpaceId: "electrical" }, "drone").pod?.work,
+	).toBe("http://localhost:32730");
+	expect(spaceApps(apps, "drone").version).toBe("7");
+});
+test("no Work link unless it is known to serve the active Space", () => {
 	if (!apps.pod) throw new Error("Expected fixture pod");
-	expect(spaceApps(apps, "missing").pod?.work).toBeUndefined();
+	expect(
+		spaceApps({ ...apps, activeSpaceId: null }, "drone").pod?.work,
+	).toBeUndefined();
 	expect(
 		spaceApps({ ...apps, pod: { ...apps.pod, workBySpace: {} } }, "drone").pod
 			?.work,
 	).toBeUndefined();
-	expect(spaceApps({ ...apps, pod: null }, "drone").pod).toBeNull();
-});
-test("legacy company Work remains available without a Space catalog", () => {
-	if (!apps.pod) throw new Error("Expected fixture pod");
 	expect(
 		spaceApps(
 			{ ...apps, pod: { ...apps.pod, workBySpace: undefined } },
 			"drone",
 		).pod?.work,
-	).toBe("http://localhost:32704");
+	).toBeUndefined();
+	expect(spaceApps({ ...apps, pod: null }, "drone").pod).toBeNull();
 });
 
 const spaced = companyAppsSchema.parse({
@@ -70,6 +86,10 @@ const spaced = companyAppsSchema.parse({
 });
 test("CRM shows its own Space and the active Space from InferOps", () => {
 	const result = spaceApps(spaced, "drone");
+	expect(result.activePlan).toEqual({
+		kind: "crm",
+		url: "http://localhost:32751",
+	});
 	expect(result.own).toEqual({ id: "drone", name: "Drone" });
 	expect(result.active).toEqual({ id: "events", name: "Events" });
 	expect(result.spaces.map((space) => space.id)).toEqual([
@@ -96,7 +116,7 @@ test("a Space with no CRM stays here and says so", () => {
 	expect(crmSwitchPlan(spaced, "electronics", "drone")).toEqual({
 		kind: "unavailable",
 		spaceName: "Electronics",
-		inferlab: "http://localhost:32700/?space=electronics",
+		inferlab: "http://localhost:32700",
 	});
 });
 test("a CRM address for a Space the person has no grant to is never used", () => {

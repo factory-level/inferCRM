@@ -20,6 +20,11 @@ export const companyAppsSchema = z.object({
 		.array(z.object({ spaceId: z.string(), spaceName: z.string() }))
 		.default([]),
 	activeSpaceId: z.string().nullable().optional(),
+	activeSpaceVersion: z
+		.string()
+		.regex(/^[0-9]+$/)
+		.nullable()
+		.optional(),
 	pod: z
 		.object({
 			inferlab: appUrlSchema.optional(),
@@ -35,12 +40,6 @@ export type CompanyApps = z.infer<typeof companyAppsSchema>;
 
 export type SpaceChoice = { id: string; name: string };
 
-function withSpace(href: string, spaceId: string) {
-	const url = new URL(href);
-	url.searchParams.set("space", spaceId);
-	return url.href;
-}
-
 function granted(apps: CompanyApps, spaceId: string) {
 	return apps.spaces.some((space) => space.spaceId === spaceId);
 }
@@ -55,12 +54,22 @@ export function spaceApps(apps: CompanyApps, spaceId: string) {
 			? (spaces.find((space) => space.id === apps.activeSpaceId) ?? null)
 			: null;
 	const own = spaces.find((space) => space.id === spaceId) ?? null;
-	if (!apps.pod) return { name: apps.name, pod: null, spaces, own, active };
-	const { workBySpace, crmBySpace: _crm, ...pod } = apps.pod;
-	if (pod.inferlab) pod.inferlab = withSpace(pod.inferlab, spaceId);
-	pod.inferos = withSpace(pod.inferos, spaceId);
-	pod.work = workBySpace === undefined ? pod.work : workBySpace[spaceId];
-	return { name: apps.name, pod, spaces, own, active };
+	const version = apps.activeSpaceVersion ?? null;
+	const activePlan = active ? crmSwitchPlan(apps, active.id, spaceId) : null;
+	if (!apps.pod)
+		return {
+			name: apps.name,
+			pod: null,
+			spaces,
+			own,
+			active,
+			version,
+			activePlan,
+		};
+	const { workBySpace, crmBySpace: _crm, work: _work, ...rest } = apps.pod;
+	const work = active ? workBySpace?.[active.id] : undefined;
+	const pod = work ? { ...rest, work } : rest;
+	return { name: apps.name, pod, spaces, own, active, version, activePlan };
 }
 
 export type CrmSwitchPlan =
@@ -80,7 +89,6 @@ export function crmSwitchPlan(
 	return {
 		kind: "unavailable",
 		spaceName: space?.spaceName ?? "That Space",
-		inferlab:
-			space && apps.pod?.inferlab ? withSpace(apps.pod.inferlab, target) : null,
+		inferlab: space && apps.pod?.inferlab ? apps.pod.inferlab : null,
 	};
 }
