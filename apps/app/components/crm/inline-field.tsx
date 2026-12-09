@@ -23,6 +23,7 @@ const LABEL = PROPERTY_LABEL;
 const CONTROL =
 	"h-8 w-full justify-start px-2 font-normal hover:border-input hover:bg-muted/40 border border-transparent";
 const BLOCK_CONTROL = "hover:border-input hover:bg-muted/40";
+export const EMPTY_DETAIL = "Add value";
 
 export function savingValue(update: {
 	isPending: boolean;
@@ -103,9 +104,7 @@ export function InlineField({
 					{render ? render(shown) : shown}
 				</span>
 			) : (
-				<span className="truncate text-muted-foreground">
-					{placeholder ?? <EmptyCellValue />}
-				</span>
+				<span className="truncate text-muted-foreground">{EMPTY_DETAIL}</span>
 			)}
 		</Button>
 	);
@@ -206,7 +205,7 @@ export function InlineTextCell({
 				<span className="truncate">{shown}</span>
 			) : (
 				<span className="truncate text-muted-foreground">
-					{placeholder ?? <EmptyCellValue />}
+					<EmptyCellValue />
 				</span>
 			)}
 		</Button>
@@ -276,9 +275,7 @@ export function InlineTextArea({
 			{shown ? (
 				<span className="min-w-0">{shown}</span>
 			) : (
-				<span className="min-w-0 text-muted-foreground">
-					{placeholder ?? <EmptyCellValue />}
-				</span>
+				<span className="min-w-0 text-muted-foreground">{EMPTY_DETAIL}</span>
 			)}
 		</Button>
 	);
@@ -289,7 +286,7 @@ export function InlineDateField({
 	value,
 	onSave,
 	saving = false,
-	placeholder = "Add value",
+	placeholder = EMPTY_DETAIL,
 }: {
 	label: string;
 	value: string | null;
