@@ -1,11 +1,10 @@
 import { expect, test } from "bun:test";
-import { readFileSync, statSync } from "node:fs";
-import { dirname, join, normalize, relative } from "node:path";
 import {
 	type InferopsCrmDecisions,
 	inferopsCrmPermissions,
 } from "@crm/auth/inferops-permissions";
 import { canUseInferopsProcedure } from "@crm/auth/inferops-procedures";
+import { type QueryCalls, queriesReachedFrom } from "./trpc-queries";
 
 const ENTRIES = [
 	"app/(app)/[slug]/layout.tsx",
@@ -26,65 +25,51 @@ const OUTSIDE_THE_GRANT_MODEL = {
 	"conversations.list": "agents",
 } satisfies Record<string, string>;
 
-const ROOT = join(import.meta.dir, "..");
-const resolve = (spec: string, from: string) => {
-	const base = spec.startsWith("@/")
-		? join(ROOT, spec.slice(2))
-		: spec.startsWith(".")
-			? normalize(join(dirname(from), spec))
-			: null;
-	if (!base) return null;
-	for (const ext of ["", ".tsx", ".ts", "/index.tsx", "/index.ts"])
-		if (statSync(base + ext, { throwIfNoEntry: false })?.isFile())
-			return base + ext;
-	return null;
-};
-const queriesReachedFrom = (entries: string[]) => {
-	const seen = new Set<string>();
-	const found = new Map<string, string>();
-	const stack = entries.map((e) => join(ROOT, e));
-	while (stack.length) {
-		const file = stack.pop() as string;
-		if (seen.has(file)) continue;
-		seen.add(file);
-		const text = readFileSync(file, "utf8");
-		for (const m of text.matchAll(
-			/trpc\.([a-zA-Z]+)\.([a-zA-Z]+)\.(?:queryOptions|infiniteQueryOptions)\(/g,
-		))
-			found.set(`${m[1]}.${m[2]}`, relative(ROOT, file));
-		for (const m of text.matchAll(
-			/(?:import|export)[^;]*?from\s+"([^"]+)"|import\("([^"]+)"\)/g,
-		)) {
-			const next = resolve((m[1] ?? m[2]) as string, file);
-			if (next) stack.push(next);
-		}
-	}
-	return found;
-};
-
 const reads = Object.fromEntries(
 	inferopsCrmPermissions.map((p) => [p, p.endsWith(":read")]),
 ) as InferopsCrmDecisions;
 
-test("every query the nav, deals page and deal drawer make is admitted or named as outside", () => {
-	const found = queriesReachedFrom(ENTRIES);
-	expect(found.size).toBeGreaterThan(20);
-	const unaccounted = [...found]
+const unaccounted = (calls: QueryCalls) =>
+	[...calls.found]
 		.filter(
 			([path]) =>
 				!canUseInferopsProcedure("viewer", path, "query", reads) &&
 				!(path in OUTSIDE_THE_GRANT_MODEL),
 		)
 		.map(([path, file]) => `${path} (${file})`);
-	expect(unaccounted).toEqual([]);
+
+let reached: QueryCalls | undefined;
+const pagesCalls = () => {
+	reached ??= queriesReachedFrom(ENTRIES);
+	return reached;
+};
+
+test("every query the nav, deals page and deal drawer make is admitted or named as outside", () => {
+	const pages = pagesCalls();
+	expect(pages.found.size).toBeGreaterThan(20);
+	expect(pages.unresolved).toEqual([]);
+	expect(unaccounted(pages)).toEqual([]);
 	for (const path of ["pipelines.list", "enrichment.queue", "deals.byId"])
-		expect(found.has(path)).toBe(true);
-});
+		expect(pages.found.has(path)).toBe(true);
+}, 120_000);
 
 test("the named exclusions are still refused and still asked for", () => {
-	const found = queriesReachedFrom(ENTRIES);
+	const pages = pagesCalls();
 	for (const path of Object.keys(OUTSIDE_THE_GRANT_MODEL)) {
 		expect(canUseInferopsProcedure("owner", path, "query", reads)).toBe(false);
-		expect(found.has(path)).toBe(true);
+		expect(pages.found.has(path)).toBe(true);
 	}
-});
+}, 120_000);
+
+test("an uncovered query fails the check however the client is reached", () => {
+	const fixture = queriesReachedFrom(["test/fixtures/uncovered-queries.tsx"]);
+	expect(
+		unaccounted(fixture)
+			.map((entry) => entry.split(" ")[0])
+			.toSorted(),
+	).toEqual(["activities.myTasks", "tracking.settings", "tracking.sources"]);
+	expect(fixture.found.has("users.me")).toBe(true);
+	expect(fixture.unresolved).toEqual([
+		"test/fixtures/uncovered-queries.tsx:27",
+	]);
+}, 120_000);
