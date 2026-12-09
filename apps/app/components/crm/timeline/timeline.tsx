@@ -1,5 +1,6 @@
 "use client";
 
+import { Alert, AlertDescription, AlertTitle } from "@crm/ui/components/alert";
 import { Button } from "@crm/ui/components/button";
 import type { IconComponent } from "@crm/ui/components/icon";
 import { Skeleton } from "@crm/ui/components/skeleton";
@@ -225,6 +226,11 @@ export function Timeline({ anchor }: { anchor: TimelineAnchor }) {
 						</li>
 					))}
 				</ul>
+			) : history.isError ? (
+				<Alert variant="destructive" className="mt-3">
+					<AlertTitle>Activity could not be loaded.</AlertTitle>
+					<AlertDescription>{history.error.message}</AlertDescription>
+				</Alert>
 			) : entries.length === 0 && pinnedEntries.length === 0 ? (
 				<DetailSheetEmpty
 					icon={EMPTY_ICONS[tab]}
