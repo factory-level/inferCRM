@@ -3,7 +3,8 @@ import ts from "typescript";
 
 const ROOT = join(import.meta.dir, "..");
 const FETCHES = new Set(["queryOptions", "infiniteQueryOptions", "query"]);
-const KEYS = new Set([
+const TERMINALS = new Set([
+	...FETCHES,
 	"queryKey",
 	"queryFilter",
 	"pathKey",
@@ -13,19 +14,30 @@ const KEYS = new Set([
 	"mutationOptions",
 	"mutationKey",
 	"mutate",
-	"subscriptionOptions",
-	"subscribe",
 ]);
-const isMethod = (name: string) => FETCHES.has(name) || KEYS.has(name);
+const HOOKS_WITH_DEPENDENCIES = new Set([
+	"useEffect",
+	"useLayoutEffect",
+	"useMemo",
+	"useCallback",
+]);
 const PROXIES = new Set(["TRPCOptionsProxy", "TRPCClient"]);
+const BUILDERS = new Set(["lib/trpc/client.tsx", "lib/trpc/server.ts"]);
+const TRPC_MEMBERS = [
+	"queryOptions",
+	"mutationOptions",
+	"subscriptionOptions",
+	"query",
+	"mutate",
+	"subscribe",
+	"pathKey",
+	"pathFilter",
+];
 
 export type QueryCalls = {
 	found: Map<string, string>;
 	unresolved: string[];
 };
-
-const aliasName = (type: ts.Type) =>
-	type.aliasSymbol?.getName() ?? type.getSymbol()?.getName();
 
 function program(entries: string[]) {
 	const configPath = join(ROOT, "tsconfig.json");
@@ -47,9 +59,9 @@ export function queriesReachedFrom(entries: string[]): QueryCalls {
 	const found = new Map<string, string>();
 	const unresolved: string[] = [];
 
-	const isProxy = (node: ts.Node) => {
+	const isRoot = (node: ts.Node) => {
 		const type = checker.getTypeAtLocation(node);
-		const name = aliasName(type);
+		const name = type.aliasSymbol?.getName() ?? type.getSymbol()?.getName();
 		return (
 			(name !== undefined && PROXIES.has(name)) ||
 			[...PROXIES].some((proxy) =>
@@ -58,150 +70,150 @@ export function queriesReachedFrom(entries: string[]): QueryCalls {
 		);
 	};
 
-	const pathOf = (node: ts.Node, seen: Set<ts.Node>): string[] | null => {
-		if (seen.has(node)) return null;
-		seen.add(node);
-		if (isProxy(node)) return [];
-		if (ts.isParenthesizedExpression(node) || ts.isNonNullExpression(node))
-			return pathOf(node.expression, seen);
-		if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node))
-			return pathOf(node.expression, seen);
-		if (ts.isPropertyAccessExpression(node)) {
-			const base = pathOf(node.expression, seen);
-			return base && [...base, node.name.text];
-		}
+	const isTrpc = (node: ts.Node): boolean => {
+		if (isRoot(node)) return true;
 		if (
-			ts.isElementAccessExpression(node) &&
-			ts.isStringLiteralLike(node.argumentExpression)
-		) {
-			const base = pathOf(node.expression, seen);
-			return base && [...base, node.argumentExpression.text];
-		}
-		if (ts.isIdentifier(node)) {
-			const symbol = checker.getSymbolAtLocation(node);
-			const target =
-				symbol && symbol.flags & ts.SymbolFlags.Alias
-					? checker.getAliasedSymbol(symbol)
-					: symbol;
-			const declaration = target?.declarations?.[0];
-			if (!declaration) return null;
-			if (ts.isVariableDeclaration(declaration) && declaration.initializer)
-				return pathOf(declaration.initializer, seen);
-			if (ts.isBindingElement(declaration)) {
-				const pattern = declaration.parent;
-				const key = declaration.propertyName ?? declaration.name;
-				if (!ts.isObjectBindingPattern(pattern) || !ts.isIdentifier(key))
-					return null;
-				const holder = pattern.parent;
-				if (!ts.isVariableDeclaration(holder) || !holder.initializer)
-					return null;
-				const base = pathOf(holder.initializer, seen);
-				return base && [...base, key.text];
-			}
-			return null;
-		}
-		return null;
-	};
-
-	for (const file of built.getSourceFiles()) {
-		if (file.isDeclarationFile) continue;
-		if (file.fileName.includes("/node_modules/")) continue;
-		if (relative(ROOT, file.fileName).startsWith("..")) continue;
-		const where = relative(ROOT, file.fileName);
-		const flag = (node: ts.Node) =>
-			unresolved.push(
-				`${where}:${file.getLineAndCharacterOfPosition(node.getStart()).line + 1}`,
-			);
-		const visit = (node: ts.Node): void => {
-			if (
-				(ts.isPropertyAccessExpression(node) ||
-					ts.isElementAccessExpression(node)) &&
-				isTrpc(node.expression)
-			)
-				checkMember(node, flag);
-			if (
-				ts.isVariableDeclaration(node) &&
-				ts.isObjectBindingPattern(node.name) &&
-				node.initializer &&
-				isTrpc(node.initializer)
-			)
-				for (const element of node.name.elements) {
-					const key = element.propertyName ?? element.name;
-					if (!ts.isIdentifier(key) || isMethod(key.text)) flag(element);
-				}
-			ts.forEachChild(node, visit);
-		};
-		visit(file);
-	}
-
-	function isTrpc(node: ts.Expression) {
-		return pathOf(node, new Set()) !== null || callsTrpc(node);
-	}
-
-	function checkMember(
-		node: ts.PropertyAccessExpression | ts.ElementAccessExpression,
-		flag: (node: ts.Node) => void,
-	) {
-		let parent = node.parent;
-		while (ts.isParenthesizedExpression(parent)) parent = parent.parent;
-		if (
-			(ts.isPropertyAccessExpression(parent) ||
-				ts.isElementAccessExpression(parent)) &&
-			parent.expression === node
+			ts.isPropertyAccessExpression(node) &&
+			!TERMINALS.has(node.name.text) &&
+			pathOf(node.expression) !== null
 		)
-			return;
-		const name = ts.isPropertyAccessExpression(node)
-			? node.name.text
-			: ts.isStringLiteralLike(node.argumentExpression)
-				? node.argumentExpression.text
-				: null;
-		if (name === null) return flag(node);
-		if (ts.isCallExpression(parent) && parent.expression === node) {
-			if (!isMethod(name)) return flag(node);
-			if (!FETCHES.has(name)) return;
-			const path = pathOf(node.expression, new Set());
-			if (path && path.length >= 2)
-				found.set(
-					path.join("."),
-					relative(ROOT, node.getSourceFile().fileName),
-				);
-			else flag(node);
-			return;
-		}
-		if (isMethod(name)) return flag(node);
-		if (ts.isVariableDeclaration(parent) && parent.initializer === node) return;
-		const path = pathOf(node, new Set());
-		if (path && isProcedure(node))
-			found.set(path.join("."), relative(ROOT, node.getSourceFile().fileName));
-		else flag(node);
-	}
-
-	function fromTrpc(type: ts.Type, names: readonly string[]) {
-		return names.some((name) =>
+			return true;
+		const type = checker.getTypeAtLocation(node);
+		return TRPC_MEMBERS.some((name) =>
 			type
 				.getProperty(name)
 				?.declarations?.some((declaration) =>
 					declaration.getSourceFile().fileName.includes("/@trpc/"),
 				),
 		);
+	};
+
+	function pathOf(node: ts.Expression): string[] | null {
+		if (isRoot(node)) return [];
+		if (ts.isPropertyAccessExpression(node)) {
+			const base = pathOf(node.expression);
+			return base && [...base, node.name.text];
+		}
+		return null;
 	}
 
-	function isProcedure(node: ts.Expression) {
-		return fromTrpc(checker.getTypeAtLocation(node), [
-			"queryOptions",
-			"mutationOptions",
-			"subscriptionOptions",
-			"query",
-			"mutate",
-			"subscribe",
-		]);
-	}
-
-	function callsTrpc(node: ts.Expression) {
+	const isDeclarationName = (node: ts.Identifier) => {
+		const parent = node.parent;
 		return (
-			isProcedure(node) ||
-			fromTrpc(checker.getTypeAtLocation(node), ["pathKey", "pathFilter"])
+			(ts.isPropertyAccessExpression(parent) && parent.name === node) ||
+			(ts.isVariableDeclaration(parent) && parent.name === node) ||
+			(ts.isParameter(parent) && parent.name === node) ||
+			(ts.isBindingElement(parent) &&
+				(parent.name === node || parent.propertyName === node)) ||
+			(ts.isPropertyAssignment(parent) && parent.name === node) ||
+			(ts.isFunctionDeclaration(parent) && parent.name === node) ||
+			ts.isImportSpecifier(parent) ||
+			ts.isImportClause(parent) ||
+			ts.isTypeQueryNode(parent) ||
+			ts.isTypeReferenceNode(parent) ||
+			ts.isQualifiedName(parent)
 		);
+	};
+
+	const isHookDependency = (node: ts.Node) => {
+		const list = node.parent;
+		const call = list.parent;
+		return (
+			ts.isArrayLiteralExpression(list) &&
+			ts.isCallExpression(call) &&
+			call.arguments[1] === list &&
+			ts.isIdentifier(call.expression) &&
+			HOOKS_WITH_DEPENDENCIES.has(call.expression.text)
+		);
+	};
+
+	for (const file of built.getSourceFiles()) {
+		if (file.isDeclarationFile) continue;
+		if (file.fileName.includes("/node_modules/")) continue;
+		const where = relative(ROOT, file.fileName);
+		if (where.startsWith("..") || BUILDERS.has(where)) continue;
+		const flag = (node: ts.Node) =>
+			unresolved.push(
+				`${where}:${file.getLineAndCharacterOfPosition(node.getStart()).line + 1}`,
+			);
+
+		const checkUse = (node: ts.Expression) => {
+			const parent = node.parent;
+			if (ts.isPropertyAccessExpression(parent) && parent.expression === node) {
+				const name = parent.name.text;
+				if (!TERMINALS.has(name)) {
+					if (!isTrpc(parent)) flag(parent);
+					return;
+				}
+				const call = parent.parent;
+				if (!ts.isCallExpression(call) || call.expression !== parent)
+					return flag(parent);
+				if (!FETCHES.has(name)) return;
+				const path = pathOf(node);
+				if (path && path.length >= 2) found.set(path.join("."), where);
+				else flag(parent);
+				return;
+			}
+			if (ts.isElementAccessExpression(parent) && parent.expression === node) {
+				let top: ts.Expression = parent;
+				while (
+					(ts.isPropertyAccessExpression(top.parent) ||
+						ts.isElementAccessExpression(top.parent)) &&
+					top.parent.expression === top &&
+					!(
+						ts.isPropertyAccessExpression(top.parent) &&
+						TERMINALS.has(top.parent.name.text)
+					)
+				)
+					top = top.parent;
+				const end = top.parent;
+				const call = end.parent;
+				if (
+					ts.isPropertyAccessExpression(end) &&
+					end.expression === top &&
+					TERMINALS.has(end.name.text) &&
+					!FETCHES.has(end.name.text) &&
+					ts.isCallExpression(call) &&
+					call.expression === end
+				)
+					return;
+				return flag(parent);
+			}
+			if (isHookDependency(node)) return;
+			if (
+				isRoot(node) &&
+				ts.isVariableDeclaration(parent) &&
+				parent.initializer === node &&
+				ts.isIdentifier(parent.name)
+			)
+				return;
+			flag(node);
+		};
+
+		const visit = (node: ts.Node): void => {
+			if (ts.isObjectBindingPattern(node) || ts.isArrayBindingPattern(node)) {
+				const holder = node.parent;
+				const source =
+					(ts.isVariableDeclaration(holder) ||
+						ts.isParameter(holder) ||
+						ts.isBindingElement(holder)) &&
+					holder.initializer;
+				if (source && isTrpc(source)) flag(node);
+				for (const element of node.elements)
+					if (ts.isBindingElement(element) && isTrpc(element.name))
+						flag(element);
+			}
+			if (
+				(ts.isPropertyAccessExpression(node) ||
+					ts.isElementAccessExpression(node) ||
+					ts.isCallExpression(node) ||
+					(ts.isIdentifier(node) && !isDeclarationName(node))) &&
+				isTrpc(node)
+			)
+				checkUse(node);
+			ts.forEachChild(node, visit);
+		};
+		visit(file);
 	}
 
 	return { found, unresolved };

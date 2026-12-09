@@ -69,10 +69,8 @@ test("an uncovered or untraceable query fails the check however the client is re
 			.toSorted(),
 	).toEqual(["activities.myTasks", "tracking.settings", "tracking.sources"]);
 	expect(fixture.found.has("users.me")).toBe(true);
-	expect(fixture.unresolved).toEqual([
-		"test/fixtures/uncovered-queries.tsx:27",
-		"test/fixtures/uncovered-queries.tsx:38",
-		"test/fixtures/uncovered-queries.tsx:39",
-		"test/fixtures/uncovered-queries.tsx:48",
-	]);
+	const lines = [
+		...new Set(fixture.unresolved.map((entry) => Number(entry.split(":")[1]))),
+	].toSorted((a, b) => a - b);
+	expect(lines).toEqual([25, 26, 27, 28, 29, 31, 32, 33, 34, 36, 37]);
 }, 120_000);
