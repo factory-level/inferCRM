@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import {
 	type InferopsCrmDecisions,
 	inferopsCrmPermissions,
@@ -74,3 +76,45 @@ test("an uncovered or untraceable query fails the check however the client is re
 	].toSorted((a, b) => a - b);
 	expect(lines).toEqual([25, 26, 27, 28, 29, 31, 32, 33, 34, 36, 37]);
 }, 120_000);
+
+const REPO = join(import.meta.dir, "..", "..", "..");
+const SKIPPED = new Set([
+	"node_modules",
+	"dist",
+	".next",
+	".turbo",
+	"generated",
+	"test",
+	"__tests__",
+]);
+const TRPC_CLIENT =
+	/from\s+["'](?:@trpc\/(?:client|tanstack-react-query|react-query)|[^"']*lib\/trpc\/client)["']|\buseTRPC\b/;
+
+function sources(dir: string): string[] {
+	return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+		const path = join(dir, entry.name);
+		if (entry.isDirectory())
+			return SKIPPED.has(entry.name) ? [] : sources(path);
+		return /\.(?:ts|tsx|mts)$/.test(entry.name) &&
+			!/\.(?:spec|test)\./.test(entry.name)
+			? [path]
+			: [];
+	});
+}
+
+test("no package outside the web app calls tRPC, which the query scan does not cover", () => {
+	const roots = ["apps", "packages"].flatMap((group) =>
+		readdirSync(join(REPO, group), { withFileTypes: true })
+			.filter((entry) => entry.isDirectory())
+			.map((entry) => join(REPO, group, entry.name)),
+	);
+	const outside = roots
+		.filter((root) => relative(REPO, root) !== join("apps", "app"))
+		.flatMap(sources)
+		.filter((file) => TRPC_CLIENT.test(readFileSync(file, "utf8")))
+		.map(
+			(file) =>
+				`${relative(REPO, file)} uses the tRPC client: extend test/trpc-queries.ts to scan it`,
+		);
+	expect(outside).toEqual([]);
+});
