@@ -27,6 +27,8 @@ describe("central CRM operation grants", () => {
 				"workspace.identity",
 				"companies.contacts",
 				"contactGroups.list",
+				"pipelines.list",
+				"enrichment.queue",
 			])
 				expect(canUseInferopsProcedure(role, path, "query", reads)).toBe(true);
 		},
@@ -43,6 +45,8 @@ describe("central CRM operation grants", () => {
 				"deals.byId",
 				"search.quick",
 				"dashboard.summary",
+				"pipelines.list",
+				"enrichment.queue",
 			])
 				expect(
 					canUseInferopsProcedure(
@@ -93,6 +97,18 @@ describe("central CRM operation grants", () => {
 		"conversations.answerBuilderApproval",
 		"companies.purge",
 		"newFeature.read",
+		"activities.timeline",
+		"activities.timelineCounts",
+		"activities.tasks",
+		"google.thread",
+		"google.event",
+		"tracking.companyActivity",
+		"tracking.contactActivity",
+		"agents.list",
+		"conversations.list",
+		"conversations.builderList",
+		"conversations.events",
+		"contacts.enrich",
 	])("unmapped %s stays unavailable even to an owner", (path) => {
 		for (const type of ["query", "mutation"])
 			expect(canUseInferopsProcedure("owner", path, type, all)).toBe(false);

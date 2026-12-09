@@ -23,6 +23,8 @@ const queries = new Set([
 	"deals.list",
 	"deals.byId",
 	"deals.contactOptions",
+	"pipelines.list",
+	"enrichment.queue",
 	"search.quick",
 	"dashboard.summary",
 	"fields.list",

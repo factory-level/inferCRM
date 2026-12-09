@@ -1,5 +1,6 @@
 "use client";
 
+import { Alert, AlertDescription, AlertTitle } from "@crm/ui/components/alert";
 import { Button } from "@crm/ui/components/button";
 import type { IconComponent } from "@crm/ui/components/icon";
 import { Skeleton } from "@crm/ui/components/skeleton";
@@ -215,6 +216,12 @@ export function Timeline({ anchor }: { anchor: TimelineAnchor }) {
 				</ToggleGroup>
 			</div>
 
+			{history.isError && history.data ? (
+				<p role="status" className="pt-2 text-muted-foreground text-sm">
+					Couldn't refresh activity: {history.error.message}
+				</p>
+			) : null}
+
 			{history.isPending ? (
 				<ul aria-busy className="flex flex-col gap-3 pt-1">
 					{skeletonRows(SKELETON.rows.feed).map((row) => (
@@ -225,6 +232,11 @@ export function Timeline({ anchor }: { anchor: TimelineAnchor }) {
 						</li>
 					))}
 				</ul>
+			) : history.isError && !history.data ? (
+				<Alert variant="destructive" className="mt-3">
+					<AlertTitle>Activity could not be loaded.</AlertTitle>
+					<AlertDescription>{history.error.message}</AlertDescription>
+				</Alert>
 			) : entries.length === 0 && pinnedEntries.length === 0 ? (
 				<DetailSheetEmpty
 					icon={EMPTY_ICONS[tab]}

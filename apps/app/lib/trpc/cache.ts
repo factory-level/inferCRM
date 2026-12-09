@@ -81,21 +81,22 @@ export function useCrmCache(): CrmCache {
 	];
 
 	const removeRecords = (kind: RecordKind, ids: string[]): Promise<void> => {
-		const byId = {
-			company: trpc.companies.byId,
-			contact: trpc.contacts.byId,
-			deal: trpc.deals.byId,
-		}[kind];
-		const goneKeys = ids.map((id) => byId.queryKey({ id }));
+		const byIdKey = (id: string) =>
+			kind === "company"
+				? trpc.companies.byId.queryKey({ id })
+				: kind === "contact"
+					? trpc.contacts.byId.queryKey({ id })
+					: trpc.deals.byId.queryKey({ id });
+		const goneKeys = ids.map(byIdKey);
 		const gone = new Set(goneKeys.map((key) => JSON.stringify(key)));
 
-		for (const record of [
-			trpc.companies.byId,
-			trpc.contacts.byId,
-			trpc.deals.byId,
+		for (const queryKey of [
+			trpc.companies.byId.queryKey(),
+			trpc.contacts.byId.queryKey(),
+			trpc.deals.byId.queryKey(),
 		]) {
 			void queryClient.invalidateQueries({
-				queryKey: record.queryKey(),
+				queryKey,
 				predicate: (query) => !gone.has(JSON.stringify(query.queryKey)),
 			});
 		}
