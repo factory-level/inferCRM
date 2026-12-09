@@ -9,6 +9,7 @@ export type UnavailableNotice = {
 export type ActiveSpaceView = {
 	active: SpaceChoice | null;
 	version: string | null;
+	plan: CrmSwitchPlan | null;
 	notice: UnavailableNotice | null;
 };
 
@@ -30,12 +31,17 @@ function keepNotice(
 
 export function takeRead(
 	view: ActiveSpaceView,
-	read: { active: SpaceChoice | null; version: string | null },
+	read: {
+		active: SpaceChoice | null;
+		version: string | null;
+		plan: CrmSwitchPlan | null;
+	},
 ): ActiveSpaceView {
 	if (compareVersions(read.version, view.version) < 0) return view;
 	return {
 		active: read.active,
 		version: read.version,
+		plan: read.plan,
 		notice: keepNotice(view.notice, read.active),
 	};
 }
@@ -55,6 +61,7 @@ export function takeWrite(
 	return {
 		active,
 		version: write.version,
+		plan: write.plan,
 		notice:
 			write.plan.kind === "unavailable"
 				? {
@@ -88,4 +95,23 @@ export function acceptSwitch(
 		view: next,
 		navigate: write.plan.kind === "crm" ? write.plan.url : null,
 	};
+}
+
+export function openActive(view: ActiveSpaceView): AcceptedSwitch {
+	const { active, plan } = view;
+	if (!active || !plan) return { view, navigate: null };
+	if (plan.kind === "crm") return { view, navigate: plan.url };
+	if (plan.kind === "unavailable")
+		return {
+			view: {
+				...view,
+				notice: {
+					spaceId: active.id,
+					spaceName: plan.spaceName,
+					inferlab: plan.inferlab,
+				},
+			},
+			navigate: null,
+		};
+	return { view, navigate: null };
 }

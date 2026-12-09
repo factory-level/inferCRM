@@ -11,7 +11,12 @@ const drone = { id: "drone", name: "Drone" };
 const events = { id: "events", name: "Events" };
 const electronics = { id: "electronics", name: "Electronics" };
 const spaces = [drone, events, electronics];
-const shown: ActiveSpaceView = { active: drone, version: "5", notice: null };
+const shown: ActiveSpaceView = {
+	active: drone,
+	version: "5",
+	plan: { kind: "here" },
+	notice: null,
+};
 
 test("versions compare as integers; a missing version is the oldest", () => {
 	expect(compareVersions("10", "9")).toBe(1);
@@ -28,12 +33,20 @@ test("a delayed focus read older than a switch made here is dropped", () => {
 		spaces,
 	});
 	expect(switched.active).toEqual(events);
-	const late = takeRead(switched, { active: drone, version: "5" });
+	const late = takeRead(switched, {
+		active: drone,
+		version: "5",
+		plan: { kind: "here" },
+	});
 	expect(late).toBe(switched);
 });
 
 test("a write answer older than a read already shown is dropped", () => {
-	const read = takeRead(shown, { active: electronics, version: "9" });
+	const read = takeRead(shown, {
+		active: electronics,
+		version: "9",
+		plan: null,
+	});
 	const write = takeWrite(read, {
 		spaceId: "events",
 		version: "8",
@@ -52,9 +65,14 @@ test("a switch made elsewhere after an unavailable destination clears the notice
 	});
 	expect(unavailable.notice?.spaceId).toBe("electronics");
 	expect(
-		takeRead(unavailable, { active: electronics, version: "6" }).notice,
+		takeRead(unavailable, { active: electronics, version: "6", plan: null })
+			.notice,
 	).not.toBeNull();
-	const elsewhere = takeRead(unavailable, { active: events, version: "7" });
+	const elsewhere = takeRead(unavailable, {
+		active: events,
+		version: "7",
+		plan: null,
+	});
 	expect(elsewhere.active).toEqual(events);
 	expect(elsewhere.notice).toBeNull();
 });
@@ -71,7 +89,11 @@ test("a switch navigates to the accepted Space's CRM", () => {
 });
 
 test("a switch answer older than the state shown neither applies nor navigates", () => {
-	const newer = takeRead(shown, { active: electronics, version: "9" });
+	const newer = takeRead(shown, {
+		active: electronics,
+		version: "9",
+		plan: null,
+	});
 	const result = acceptSwitch(newer, {
 		spaceId: "events",
 		version: "8",

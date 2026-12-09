@@ -1,10 +1,6 @@
 "use client";
 
-import {
-	type ActiveSpaceView,
-	acceptSwitch,
-	takeRead,
-} from "@crm/auth/active-space-view";
+import type { CrmSwitchPlan, SpaceChoice } from "@crm/auth/inferops-apps";
 import { Button } from "@crm/ui/components/button";
 import {
 	DropdownMenu,
@@ -16,56 +12,14 @@ import {
 } from "@crm/ui/components/dropdown-menu";
 import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { useCrmSpaceSwitch } from "@/lib/use-crm-space-switch";
 import { useHydrated } from "@/lib/use-hydrated";
 
-export type SpaceChoice = { id: string; name: string };
+export type { SpaceChoice };
 
-type Plan =
-	| { kind: "here" }
-	| { kind: "crm"; url: string }
-	| { kind: "unavailable"; spaceName: string; inferlab: string | null };
-
-type Switched = {
-	plan: Plan;
-	activeSpaceId: string;
-	activeSpaceVersion: string;
-};
-
-async function switchSpace(
-	spaceId: string,
-): Promise<({ ok: true } & Switched) | { ok: false; message: string }> {
-	try {
-		const response = await fetch("/api/inferops/active-space", {
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ spaceId }),
-		});
-		const body = (await response.json().catch(() => null)) as
-			| (Partial<Switched> & { message?: string })
-			| null;
-		if (
-			!response.ok ||
-			!body?.plan ||
-			!body.activeSpaceId ||
-			!body.activeSpaceVersion
-		)
-			return {
-				ok: false,
-				message:
-					body?.message ?? `The Space switch failed (${response.status}).`,
-			};
-		return {
-			ok: true,
-			plan: body.plan,
-			activeSpaceId: body.activeSpaceId,
-			activeSpaceVersion: body.activeSpaceVersion,
-		};
-	} catch {
-		return { ok: false, message: "The Space switch failed. Try again." };
-	}
-}
+const assign = (url: string) => window.location.assign(url);
 
 export function CrmSpaceSwitcher({
 	spaces,
@@ -78,29 +32,24 @@ export function CrmSpaceSwitcher({
 	own: SpaceChoice | null;
 	active: SpaceChoice | null;
 	version: string | null;
-	activePlan: Plan | null;
+	activePlan: CrmSwitchPlan | null;
 }) {
 	const hydrated = useHydrated();
 	const router = useRouter();
 	const [busy, setBusy] = useState(false);
-	const latest = useRef<ActiveSpaceView>({
+	const refresh = useCallback(() => router.refresh(), [router]);
+	const {
+		view,
+		choose: switchTo,
+		open,
+	} = useCrmSpaceSwitch({
+		spaces,
 		active: readActive,
 		version: readVersion,
-		notice: null,
+		activePlan,
+		navigate: assign,
+		refresh,
 	});
-	const [view, setView] = useState(latest.current);
-	const update = useCallback(
-		(next: (current: ActiveSpaceView) => ActiveSpaceView) => {
-			latest.current = next(latest.current);
-			setView(latest.current);
-		},
-		[],
-	);
-	useEffect(() => {
-		update((current) =>
-			takeRead(current, { active: readActive, version: readVersion }),
-		);
-	}, [readActive, readVersion, update]);
 	const { active, notice: unavailable } = view;
 
 	useEffect(() => {
@@ -117,37 +66,9 @@ export function CrmSpaceSwitcher({
 
 	const choose = async (spaceId: string) => {
 		setBusy(true);
-		const result = await switchSpace(spaceId);
+		const result = await switchTo(spaceId);
 		setBusy(false);
-		if (!result.ok) {
-			toast.error(`Your Space did not change. ${result.message}`);
-			return;
-		}
-		const accepted = acceptSwitch(latest.current, {
-			spaceId: result.activeSpaceId,
-			version: result.activeSpaceVersion,
-			plan: result.plan,
-			spaces,
-		});
-		update(() => accepted.view);
-		if (accepted.navigate) {
-			window.location.assign(accepted.navigate);
-			return;
-		}
-		router.refresh();
-	};
-
-	const open = (space: SpaceChoice) => {
-		if (activePlan?.kind === "crm") window.location.assign(activePlan.url);
-		else if (activePlan?.kind === "unavailable")
-			update((current) => ({
-				...current,
-				notice: {
-					spaceId: space.id,
-					spaceName: activePlan.spaceName,
-					inferlab: activePlan.inferlab,
-				},
-			}));
+		if (!result.ok) toast.error(`Your Space did not change. ${result.message}`);
 	};
 
 	if (spaces.length === 0) return null;
@@ -197,7 +118,7 @@ export function CrmSpaceSwitcher({
 							<DropdownMenuLabel>
 								Active Space: {mismatch.name}
 							</DropdownMenuLabel>
-							<DropdownMenuItem onSelect={() => open(mismatch)}>
+							<DropdownMenuItem onSelect={open}>
 								Open {mismatch.name}
 							</DropdownMenuItem>
 							{own ? (
