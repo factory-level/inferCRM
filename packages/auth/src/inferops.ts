@@ -10,7 +10,12 @@ import {
 import type { GenericOAuthConfig } from "better-auth/plugins/generic-oauth";
 import { z } from "zod";
 import { env } from "./env";
-import { companyAppsSchema, spaceApps } from "./inferops-apps";
+import {
+	type CompanyApps,
+	companyAppsSchema,
+	crmSwitchPlan,
+	spaceApps,
+} from "./inferops-apps";
 import {
 	type InferopsCrmDecisions,
 	inferopsCrmDecisionsSchema,
@@ -419,12 +424,16 @@ export const inferopsBefore = createAuthMiddleware(async (ctx) => {
 	}
 });
 
-export async function inferopsCompanyApps(sessionId: string, userId: string) {
+async function companyAppsFor(
+	sessionId: string,
+	userId: string,
+): Promise<{ apps: CompanyApps; token: string } | null> {
 	if (!env.inferops) return null;
 	await validateInferopsSession(sessionId, userId);
 	const row = await db.inferopsSession.findUnique({ where: { sessionId } });
 	if (!row) return null;
 	const grant = decode(row.credentials);
+	if (grant.issuer !== env.inferops.issuer) throw new APIError("UNAUTHORIZED");
 	const response = await request("/auth/company", {
 		headers: { authorization: `Bearer ${grant.token}` },
 	});
@@ -435,7 +444,71 @@ export async function inferopsCompanyApps(sessionId: string, userId: string) {
 		apps.tenantId !== grant.user.tenantId
 	)
 		return null;
-	return spaceApps(apps, env.inferops.spaceId);
+	return { apps, token: grant.token };
+}
+
+export async function inferopsCompanyApps(sessionId: string, userId: string) {
+	const found = await companyAppsFor(sessionId, userId);
+	if (!found || !env.inferops) return null;
+	return spaceApps(found.apps, env.inferops.spaceId);
+}
+
+const activeSpaceSchema = z.object({
+	activeSpaceId: z.string(),
+	activeSpaceVersion: z.string().regex(/^[0-9]+$/),
+});
+const refusalSchema = z.object({
+	error: z.object({ message: z.string() }),
+});
+
+export type ActiveSpaceSwitch =
+	| {
+			ok: true;
+			plan: ReturnType<typeof crmSwitchPlan>;
+			activeSpaceId: string;
+			activeSpaceVersion: string;
+	  }
+	| { ok: false; status: number; message: string };
+
+export async function inferopsSwitchActiveSpace(
+	sessionId: string,
+	userId: string,
+	spaceId: string,
+): Promise<ActiveSpaceSwitch> {
+	const found = await companyAppsFor(sessionId, userId);
+	if (!found || !env.inferops)
+		return {
+			ok: false,
+			status: 503,
+			message: "Your company account is unavailable.",
+		};
+	const response = await request("/auth/active-space", {
+		method: "PUT",
+		headers: {
+			authorization: `Bearer ${found.token}`,
+			"content-type": "application/json",
+		},
+		body: JSON.stringify({ spaceId }),
+	});
+	if (!response.ok) {
+		const refusal = refusalSchema.safeParse(
+			await response.json().catch(() => null),
+		);
+		return {
+			ok: false,
+			status: response.status,
+			message: refusal.success
+				? refusal.data.error.message
+				: `The Space switch failed (${response.status}).`,
+		};
+	}
+	const stored = activeSpaceSchema.parse(await response.json());
+	return {
+		ok: true,
+		plan: crmSwitchPlan(found.apps, spaceId, env.inferops.spaceId),
+		activeSpaceId: stored.activeSpaceId,
+		activeSpaceVersion: stored.activeSpaceVersion,
+	};
 }
 
 export async function isInferopsServiceCaller(
