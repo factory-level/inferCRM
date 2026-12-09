@@ -61,7 +61,7 @@ test("the named exclusions are still refused and still asked for", () => {
 	}
 }, 120_000);
 
-test("an uncovered query fails the check however the client is reached", () => {
+test("an uncovered or untraceable query fails the check however the client is reached", () => {
 	const fixture = queriesReachedFrom(["test/fixtures/uncovered-queries.tsx"]);
 	expect(
 		unaccounted(fixture)
@@ -71,5 +71,8 @@ test("an uncovered query fails the check however the client is reached", () => {
 	expect(fixture.found.has("users.me")).toBe(true);
 	expect(fixture.unresolved).toEqual([
 		"test/fixtures/uncovered-queries.tsx:27",
+		"test/fixtures/uncovered-queries.tsx:38",
+		"test/fixtures/uncovered-queries.tsx:39",
+		"test/fixtures/uncovered-queries.tsx:48",
 	]);
 }, 120_000);

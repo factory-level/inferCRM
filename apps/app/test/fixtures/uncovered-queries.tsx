@@ -32,3 +32,19 @@ export async function ServerQuery() {
 	await getServerTrpcClient().users.me.query();
 	return null;
 }
+
+export function MethodAlias() {
+	const client = useTRPC();
+	const options = client.tracking.sources.queryOptions;
+	const { queryOptions } = client.tracking.settings;
+	useQuery(options());
+	useQuery(queryOptions());
+	return null;
+}
+
+export function EscapingValues() {
+	const client = useTRPC();
+	const procedures = [client.tracking.sources];
+	const routers = [client.tracking];
+	return procedures.length + routers.length;
+}
