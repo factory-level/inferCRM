@@ -61,3 +61,57 @@ test("an empty text area and an empty table cell never show their hint", () => {
 	expect(visible(cell).trim()).toBe("");
 	expect(cell).not.toContain("stripe.com");
 });
+
+const textOf = (html: string, id: string) => {
+	const at = html.indexOf(`id="${id}"`);
+	if (at < 0) return null;
+	const start = html.indexOf(">", at) + 1;
+	const tag = html.lastIndexOf("<", at);
+	const name = html.slice(tag + 1).match(/^[a-z]+/)?.[0];
+	const end = html.indexOf(`</${name}>`, start);
+	return html
+		.slice(start, end)
+		.replace(/<[^>]+>/g, "")
+		.trim();
+};
+const buttonName = (html: string) => {
+	const ids = html.match(/<button[^>]*aria-labelledby="([^"]+)"/)?.[1];
+	if (!ids) return null;
+	return ids
+		.split(" ")
+		.map((id) => textOf(html, id))
+		.join(" ");
+};
+
+test("a detail field's button is named by its label and what it shows", () => {
+	const empty = (label: string) =>
+		renderToStaticMarkup(
+			<InlineField
+				label={label}
+				value={null}
+				placeholder="24000"
+				onSave={noop}
+			/>,
+		);
+	expect(buttonName(empty("Amount"))).toBe(`Amount ${EMPTY_DETAIL}`);
+	expect(buttonName(empty("Close date"))).toBe(`Close date ${EMPTY_DETAIL}`);
+	expect(
+		buttonName(
+			renderToStaticMarkup(
+				<InlineField label="Amount" value="24000" onSave={noop} />,
+			),
+		),
+	).toBe("Amount 24000");
+	expect(
+		buttonName(
+			renderToStaticMarkup(
+				<InlineField
+					label="Amount"
+					value={null}
+					onSave={noop}
+					suggestion={<span>hint</span>}
+				/>,
+			),
+		),
+	).toBe(`Amount ${EMPTY_DETAIL}`);
+});

@@ -55,6 +55,8 @@ export function InlineField({
 	suggestion?: React.ReactNode;
 }) {
 	const id = useId();
+	const labelId = `${id}-label`;
+	const valueId = `${id}-value`;
 	const [editing, setEditing] = useState(false);
 	const [draft, setDraft] = useState(value ?? "");
 
@@ -93,6 +95,7 @@ export function InlineField({
 			size="sm"
 			className={CONTROL}
 			disabled={saving}
+			aria-labelledby={`${labelId} ${valueId}`}
 			onClick={() => {
 				setDraft(value ?? "");
 				setEditing(true);
@@ -100,11 +103,13 @@ export function InlineField({
 		>
 			{saving ? <Spinner /> : null}
 			{shown ? (
-				<span className={cn("truncate", sourced && SOURCED_VALUE)}>
+				<span id={valueId} className={cn("truncate", sourced && SOURCED_VALUE)}>
 					{render ? render(shown) : shown}
 				</span>
 			) : (
-				<span className="truncate text-muted-foreground">{EMPTY_DETAIL}</span>
+				<span id={valueId} className="truncate text-muted-foreground">
+					{EMPTY_DETAIL}
+				</span>
 			)}
 		</Button>
 	);
@@ -119,7 +124,7 @@ export function InlineField({
 	if (!suggestion) {
 		return (
 			<div className={ROW}>
-				<label htmlFor={id} className={LABEL}>
+				<label id={labelId} htmlFor={id} className={LABEL}>
 					{label}
 				</label>
 				{body}
@@ -129,7 +134,7 @@ export function InlineField({
 
 	return (
 		<div className={cn(ROW, "items-start")}>
-			<label htmlFor={id} className={cn(LABEL, "pt-2")}>
+			<label id={labelId} htmlFor={id} className={cn(LABEL, "pt-2")}>
 				{label}
 			</label>
 			<div className="min-w-0">
