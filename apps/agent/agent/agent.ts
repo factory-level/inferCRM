@@ -1,3 +1,7 @@
+import {
+	hasSubscriptionModel,
+	subscriptionSelection,
+} from "./lib/subscription-model";
 import "@crm/env/load";
 
 import { onTelemetryProblem, syncVersion } from "@crm/telemetry";
@@ -13,7 +17,12 @@ void syncVersion();
 
 export default defineAgent({
 	model: defineDynamic({
-		events: { "session.started": () => selectedModel() },
+		events: hasSubscriptionModel()
+			? {
+					"step.started": async () =>
+						subscriptionSelection((await selectedModel()).model),
+				}
+			: { "session.started": () => selectedModel() },
 	}),
 	limits: {
 		maxInputTokensPerSession: 500_000,

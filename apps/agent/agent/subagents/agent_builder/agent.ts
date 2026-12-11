@@ -1,11 +1,20 @@
 import { defineAgent, defineDynamic } from "eve";
 import { selectedModel } from "../../lib/model";
+import {
+	hasSubscriptionModel,
+	subscriptionSelection,
+} from "../../lib/subscription-model";
 
 export default defineAgent({
 	description:
 		"Turn one private CRM builder-chat request into a validated, reviewable team-agent version without deploying it.",
 	model: defineDynamic({
-		events: { "session.started": () => selectedModel() },
+		events: hasSubscriptionModel()
+			? {
+					"step.started": async () =>
+						subscriptionSelection((await selectedModel()).model),
+				}
+			: { "session.started": () => selectedModel() },
 	}),
 	limits: {
 		maxInputTokensPerSession: 100_000,

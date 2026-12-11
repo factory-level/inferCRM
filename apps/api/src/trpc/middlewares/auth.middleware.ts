@@ -32,6 +32,11 @@ export class AuthMiddleware implements TRPCMiddleware {
 				opts.path,
 				opts.type,
 				admission.permissions,
+				process.env.NODE_ENV === "development" &&
+					Boolean(
+						process.env.CRM_DEV_INSTANCE && process.env.AGENT_BRIDGE_SECRET,
+					) &&
+					/^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.AGENT_URL ?? ""),
 			)
 		) {
 			throw new TRPCError({
