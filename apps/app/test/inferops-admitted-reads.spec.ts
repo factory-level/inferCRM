@@ -118,3 +118,63 @@ test("no package outside the web app calls tRPC, which the query scan does not c
 		);
 	expect(outside).toEqual([]);
 });
+
+test("local subscription conversations keep production exclusions and the central permission ceiling", () => {
+	const owner = { ...reads, "crm:manage": true };
+	expect(
+		canUseInferopsProcedure(
+			"owner",
+			"conversations.createBuilder",
+			"mutation",
+			owner,
+		),
+	).toBe(false);
+	expect(
+		canUseInferopsProcedure(
+			"owner",
+			"conversations.createBuilder",
+			"mutation",
+			owner,
+			true,
+		),
+	).toBe(true);
+	expect(
+		canUseInferopsProcedure(
+			"viewer",
+			"conversations.createBuilder",
+			"mutation",
+			owner,
+			true,
+		),
+	).toBe(false);
+	expect(
+		canUseInferopsProcedure(
+			"owner",
+			"conversations.createBuilder",
+			"mutation",
+			reads,
+			true,
+		),
+	).toBe(false);
+	expect(
+		canUseInferopsProcedure(
+			"owner",
+			"conversations.events",
+			"query",
+			{
+				...owner,
+				"crm-contact:read": false,
+			},
+			true,
+		),
+	).toBe(false);
+	expect(
+		canUseInferopsProcedure(
+			"owner",
+			"tracking.contactActivity",
+			"query",
+			owner,
+			true,
+		),
+	).toBe(false);
+});

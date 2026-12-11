@@ -2,7 +2,9 @@ import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { enabled, unavailable } from "../lib/capabilities";
 import { spend } from "../lib/focus";
+import { localResearch } from "../lib/local-research";
 import { ask } from "../lib/perplexity";
+import { hasSubscriptionModel } from "../lib/subscription-model";
 
 export default defineTool({
 	description:
@@ -19,11 +21,30 @@ export default defineTool({
 			.describe("Reason over more sources. Slower, better for prep briefs."),
 	}),
 	async execute({ question, deep }) {
-		if (!(await enabled("PERPLEXITY_API_KEY")))
+		const local = hasSubscriptionModel();
+		if (!local && !(await enabled("PERPLEXITY_API_KEY")))
 			return unavailable("PERPLEXITY_API_KEY");
 
 		const charge = spend(deep ? 2 : 1);
 		if (!charge.ok) return { ok: false as const, reason: charge.reason };
+
+		if (local) {
+			try {
+				const result = await localResearch(question, deep);
+				return {
+					ok: true as const,
+					answer: result.text,
+					citations: result.citations,
+					note: "Limited to public encyclopedia sources in local dev.",
+				};
+			} catch {
+				return {
+					ok: false as const,
+					reason:
+						"The local cited-research route could not retrieve or summarize public sources.",
+				};
+			}
+		}
 
 		const answer = await ask(question, {
 			model: deep ? "sonar-pro" : "sonar",

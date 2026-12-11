@@ -99,17 +99,47 @@ const mutations = new Map<string, InferopsCrmPermission>(
 	} satisfies Record<string, InferopsCrmPermission>),
 );
 
+const localConversationQueries = new Set([
+	"conversations.list",
+	"conversations.builderList",
+	"conversations.builderResources",
+	"conversations.builderById",
+	"conversations.events",
+]);
+const localConversationMutations = new Set([
+	"conversations.save",
+	"conversations.markRead",
+]);
+const localBuilderMutations = new Set([
+	"conversations.createBuilder",
+	"conversations.submitBuilder",
+	"conversations.answerBuilderQuestion",
+	"conversations.answerBuilderApproval",
+	"conversations.answerBuilderSessionLimit",
+	"conversations.setBuilderPermissionMode",
+	"conversations.rateBuilderResponse",
+]);
+
 export function canUseInferopsProcedure(
 	role: string,
 	path: string,
 	type: string,
 	permissions: InferopsCrmDecisions,
+	localAgent = false,
 ): boolean {
 	if (
 		!["owner", "admin", "member", "viewer"].includes(role) ||
 		!relationshipReads.every((p) => permissions[p] === true)
 	)
 		return false;
+	if (localAgent && type === "query" && localConversationQueries.has(path))
+		return true;
+	if (localAgent && type === "mutation" && localConversationMutations.has(path))
+		return true;
+	if (localAgent && type === "mutation" && localBuilderMutations.has(path))
+		return (
+			["owner", "admin"].includes(role) && permissions["crm:manage"] === true
+		);
 	if (type === "query") {
 		if (
 			["users.list", "workspace.members"].includes(path) &&
