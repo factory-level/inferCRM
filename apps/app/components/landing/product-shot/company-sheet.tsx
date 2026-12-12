@@ -37,7 +37,7 @@ const QUESTIONS = [
  */
 export function CompanySheet() {
 	return (
-		<div className="absolute inset-y-0 right-[1.5px] flex w-[814px] flex-col border-border border-l bg-card shadow-lg">
+		<div className="absolute inset-y-0 right-0 flex w-[814px] flex-col border-border border-l bg-card shadow-lg">
 			<SheetHeader />
 			<SheetStats />
 			<SheetTabs />
@@ -173,7 +173,9 @@ function SheetTabs({ compact }: { compact?: boolean }) {
 		<div
 			className={cn(
 				"flex h-8 shrink-0 items-center overflow-clip border-border border-b py-[3px]",
-				compact ? "gap-4 px-4" : "gap-6 px-5",
+				compact
+					? "gap-2 px-2 min-[375px]:gap-4 min-[375px]:px-4"
+					: "gap-6 px-5",
 			)}
 		>
 			{TABS.map((tab) => (
@@ -261,7 +263,7 @@ function SheetComposer({ compact }: { compact?: boolean }) {
  */
 export function CompanyDrawer() {
 	return (
-		<div className="absolute inset-x-0 bottom-0 flex h-[440px] flex-col overflow-clip rounded-t-xl border-border border-t bg-card shadow-lg">
+		<div className="absolute inset-x-0 bottom-0 flex h-[468px] flex-col overflow-clip rounded-t-xl border-border border-t bg-card shadow-lg">
 			<span className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border" />
 			<SheetHeader compact />
 			<SheetStats compact />

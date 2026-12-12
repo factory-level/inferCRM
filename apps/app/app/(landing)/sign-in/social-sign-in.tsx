@@ -53,6 +53,7 @@ export function SocialSignIn({ provider }: { provider: MailboxProviderId }) {
 			}}
 			type="button"
 			variant="outline"
+			size="xl"
 		>
 			{pending ? (
 				<LogoSpinner data-icon="inline-start" />

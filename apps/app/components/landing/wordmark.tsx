@@ -1,5 +1,5 @@
-import Logo from "@crm/ui/components/logo";
 import { cn } from "@crm/ui/lib/utils";
+import { InferLabMark } from "@/components/inferlab-mark";
 
 export function Wordmark({ className }: { className?: string }) {
 	return (
@@ -9,10 +9,8 @@ export function Wordmark({ className }: { className?: string }) {
 				className,
 			)}
 		>
-			<Logo className="size-[18px] shrink-0 text-foreground" />
-			<span className="font-semibold text-[15px]/5 tracking-[-0.01em]">
-				CRM
-			</span>
+			<InferLabMark className="size-8 shrink-0 text-foreground" />
+			<span className="font-semibold text-xl tracking-[-0.01em]">InferCRM</span>
 		</span>
 	);
 }
