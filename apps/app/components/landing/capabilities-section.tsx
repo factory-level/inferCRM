@@ -24,7 +24,7 @@ const ENRICHMENT_ROWS = [
 	{
 		name: "Vercel",
 		domain: "vercel.com",
-		logo: <VercelLogo className="size-5 shrink-0 text-white" />,
+		logo: <VercelLogo className="size-5 shrink-0 text-foreground" />,
 		researching: false,
 	},
 	{
@@ -51,7 +51,7 @@ export function CapabilitiesSection() {
 	return (
 		<section className="relative flex w-full shrink-0 flex-col items-center px-6 pt-20 pb-20 md:pb-30">
 			<div className="flex w-full max-w-6xl flex-col gap-12 md:gap-[72px]">
-				<SectionHeading title="What it actually does" />
+				<SectionHeading title="How agents keep records current" />
 
 				<div className="flex flex-col gap-4 lg:flex-row">
 					<div className="flex min-w-0 grow flex-col gap-4">
@@ -152,7 +152,7 @@ function FollowUpCard() {
 						<span
 							className={cn(
 								"size-[7px] shrink-0 rounded-full",
-								item.next ? "animate-pulse bg-primary" : "bg-[#3A3A3A]",
+								item.next ? "motion-safe:animate-pulse bg-primary" : "bg-input",
 							)}
 						/>
 						<span
@@ -163,7 +163,7 @@ function FollowUpCard() {
 						>
 							{item.label}
 						</span>
-						<span className="shrink-0 font-mono text-[11px]/[18px] text-[#6E6E6E]">
+						<span className="shrink-0 font-mono text-[11px]/[18px] text-muted-foreground">
 							{item.due}
 						</span>
 					</li>
@@ -213,7 +213,7 @@ function ResearchingSpinner() {
 				cy="8"
 				r="6"
 				fill="none"
-				stroke="#4A4A4A"
+				stroke="var(--input)"
 				strokeWidth="2"
 			/>
 			<path

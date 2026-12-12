@@ -19,8 +19,8 @@ export function AgentSection() {
 		<section className="relative flex w-full shrink-0 flex-col items-center px-6 pt-20 md:pt-30">
 			<div className="flex w-full max-w-6xl flex-col gap-12">
 				<SectionHeading
-					title="Agents that automate your CRM."
-					lede="Describe how your CRM should act. Create agents to automate every process."
+					title="Give agents a job to do"
+					lede="Describe the work you want done, such as briefing a deal owner before a renewal call."
 				/>
 
 				<div className="flex w-full flex-col items-center gap-7 rounded-xl border border-border bg-background px-6 py-12 md:px-12 md:py-[88px]">
@@ -38,20 +38,20 @@ export function AgentSection() {
 
 function Composer() {
 	return (
-		<div className="flex min-h-24 w-3xl max-w-full shrink-0 select-none flex-col justify-between rounded-lg border border-[#3D3D3D] bg-muted p-[11px]">
+		<div className="flex min-h-24 w-3xl max-w-full shrink-0 select-none flex-col justify-between rounded-lg border border-input bg-muted p-[11px]">
 			<p className="flex flex-wrap items-center gap-1 p-1 text-[13px]/6">
-				<span className="text-[#00805E]">/Create agent</span>
-				<span className="text-white">Send a new message to</span>
-				<Chip className="gap-1 text-white">
+				<span className="text-accent-foreground">/Create agent</span>
+				<span className="text-foreground">Send a new message to</span>
+				<Chip className="gap-1 text-foreground">
 					<SlackLogo className="size-[15px] shrink-0" />
 					Slack
 				</Chip>
-				<span className="text-white">and ping</span>
-				<Chip className="gap-1 text-white">
+				<span className="text-foreground">and ping</span>
+				<Chip className="gap-1 text-foreground">
 					<DanAvatar />
 					Dan
 				</Chip>
-				<span className="text-white">
+				<span className="text-foreground">
 					when a company misses their invoice deadline
 				</span>
 			</p>

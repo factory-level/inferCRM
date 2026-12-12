@@ -1,33 +1,30 @@
-import Logo from "@crm/ui/components/logo";
-import {
-	Building2Icon,
-	HandshakeIcon,
-	LayoutDashboardIcon,
-	SettingsIcon,
-	UsersIcon,
-} from "lucide-react";
+import Building from "@carbon/icons-react/es/Building";
+import Dashboard from "@carbon/icons-react/es/Dashboard";
+import Group from "@carbon/icons-react/es/Group";
+import Partnership from "@carbon/icons-react/es/Partnership";
+import Settings from "@carbon/icons-react/es/Settings";
 import Image from "next/image";
-import { BuiltWith } from "../built-with";
+import { InferLabMark } from "@/components/inferlab-mark";
 import { CompaniesList, CompaniesPage } from "./companies-page";
 import { CompanyDrawer, CompanySheet } from "./company-sheet";
 
 const RAIL = [
-	{ icon: LayoutDashboardIcon, label: "Overview", active: false },
-	{ icon: Building2Icon, label: "Companies", active: true },
-	{ icon: UsersIcon, label: "Contacts", active: false },
-	{ icon: HandshakeIcon, label: "Deals", active: false },
-	{ icon: SettingsIcon, label: "Settings", active: false },
+	{ icon: Dashboard, label: "Overview", active: false },
+	{ icon: Building, label: "Companies", active: true },
+	{ icon: Group, label: "Contacts", active: false },
+	{ icon: Partnership, label: "Deals", active: false },
+	{ icon: Settings, label: "Settings", active: false },
 ];
 
 export function ProductShot() {
 	return (
-		<section className="relative flex w-full shrink-0 flex-col items-center px-6 pt-20">
+		<section className="relative flex w-full shrink-0 flex-col items-center px-4 sm:px-6">
 			<div
 				role="img"
 				aria-label="The companies list with an account open on its Agent tab"
-				className="w-[1183px] max-w-full select-none overflow-clip rounded-xl border border-border bg-background"
+				className="w-full max-w-6xl select-none overflow-clip rounded-xl border border-border bg-background"
 			>
-				<div className="relative hidden h-[690px] w-[1182px] shrink-0 flex-col overflow-clip lg:flex">
+				<div className="relative hidden h-[600px] w-full shrink-0 flex-col overflow-clip lg:flex">
 					<div className="flex h-full w-[1392px] shrink-0 flex-col">
 						<AppHeader />
 						<div className="flex min-h-0 grow">
@@ -36,20 +33,18 @@ export function ProductShot() {
 						</div>
 					</div>
 
-					<div className="absolute inset-y-0 right-[211.5px] left-0 bg-black/55 backdrop-blur-[4px]" />
+					<div className="absolute inset-y-0 right-0 left-0 bg-overlay backdrop-blur-[4px]" />
 					<CompanySheet />
 				</div>
 
-				<div className="relative flex h-[600px] w-full flex-col overflow-clip lg:hidden">
+				<div className="relative flex h-[542px] w-full flex-col overflow-clip lg:hidden">
 					<AppHeader />
 					<CompaniesList />
 
-					<div className="absolute inset-0 bg-black/55 backdrop-blur-[3px]" />
+					<div className="absolute inset-0 bg-overlay backdrop-blur-[3px]" />
 					<CompanyDrawer />
 				</div>
 			</div>
-
-			<BuiltWith />
 		</section>
 	);
 }
@@ -59,11 +54,11 @@ function AppHeader() {
 		<div className="flex h-12 shrink-0 items-center gap-2 border-border border-b px-3">
 			<div className="flex shrink-0 items-center gap-1">
 				<span className="flex size-8 shrink-0 items-center justify-center">
-					<Logo className="size-5 shrink-0 text-foreground" />
+					<InferLabMark className="size-5 shrink-0 text-foreground" />
 				</span>
 				<span className="mx-1 h-5 w-px shrink-0" />
 				<span className="line-clamp-1 font-medium text-sm/[142%]">
-					Comp AI CRM
+					InferCRM
 				</span>
 			</div>
 

@@ -10,11 +10,14 @@ export function LandingFooter() {
 				<div className="flex w-[280px] max-w-full shrink-0 flex-col gap-[14px]">
 					<Wordmark />
 					<p className="text-[13px]/[21px] text-muted-foreground">
-						The open source agentic CRM.
+						Open source CRM for sales teams.
 					</p>
 				</div>
 
-				<nav className="flex w-[180px] shrink-0 flex-col items-start gap-[14px]">
+				<nav
+					aria-label="Project"
+					className="flex w-[180px] shrink-0 flex-col items-start gap-[14px]"
+				>
 					<p className="font-mono text-[11px]/4 text-muted-foreground tracking-widest">
 						PROJECT
 					</p>
@@ -45,11 +48,6 @@ export function LandingFooter() {
 						>
 							Comp AI
 						</Link>
-					</p>
-
-					<p className="flex items-center gap-2 text-[13px]/5 text-muted-foreground">
-						<span className="size-1.5 shrink-0 rounded-full bg-ring" />
-						All systems normal
 					</p>
 				</div>
 			</div>

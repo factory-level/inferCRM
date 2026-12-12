@@ -46,7 +46,7 @@ export function SocialSignIn({ provider }: { provider: MailboxProviderId }) {
 
 	return (
 		<AuthButton
-			className="w-full"
+			className="min-h-11 w-full"
 			disabled={pending}
 			onClick={() => {
 				handleClick().catch(() => fail());
