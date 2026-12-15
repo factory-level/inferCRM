@@ -32,6 +32,7 @@ export default defineConfig({
 			"packages/ui/src/components/**",
 			"work/src/components/refine-ui/**",
 			"tools/oxlint/anti-slop/**",
+			"tools/inferops-producer/**",
 		],
 		rules: {
 			"anti-slop/no-chained-type-assertions": "error",

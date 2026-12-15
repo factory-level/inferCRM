@@ -1,0 +1,288 @@
+{
+	"schemaVersion": 1,
+	"kind": "producer-artifact",
+	"component": "infercrm",
+	"scope": "crm-instance",
+	"compatibility": {
+		"apiMajor": 1,
+		"requires": {
+			"inferlab": {
+				"min": 1,
+				"max": 1
+			}
+		}
+	},
+	"migrations": {
+		"setDigest": "sha256:916212bf8983c391e38ec1a79c0621c888a83adbfd2b5d482853e9430a470cad",
+		"mode": "expand",
+		"previousReadersCompatible": true,
+		"order": [
+			{
+				"id": "20260731150000_init",
+				"digest": "sha256:bd932dba39e9f16cfb1c6d318b1cadc876d5e322fa55ea2ae06f747e6dfc6b97"
+			},
+			{
+				"id": "20260731160000_remove_organizations",
+				"digest": "sha256:bc24a1273650349432416c2eabf528776eb5760519c895d53773e898c7b38496"
+			},
+			{
+				"id": "20260731164536_add_crm_models",
+				"digest": "sha256:607e9dbbdfe93e7e81fb29e16404c703ebd41e4e0a44b4d8f89fb3ca8020f632"
+			},
+			{
+				"id": "20260731200000_add_google_sync",
+				"digest": "sha256:69c535bdb3629ea762ca334edc0402e82ea8a773fc0d7ad4da4a1af662a7335d"
+			},
+			{
+				"id": "20260731210000_forward_only_sync",
+				"digest": "sha256:255cd8f73974d371f165de4f1b7d33b6af8cfd754219303fee298a40448f97ac"
+			},
+			{
+				"id": "20260731220000_denormalise_last_activity",
+				"digest": "sha256:a2f40fb50c780d53e604b429a39967f3806b1b4d5f09f02abf6eb86007ef927e"
+			},
+			{
+				"id": "20260731230000_logo_dark_mode",
+				"digest": "sha256:1dd9b9f8359fc0e281a7e7160eb5f895f3a429b2af32db960faae8e7597884f2"
+			},
+			{
+				"id": "20260801000000_contact_avatar",
+				"digest": "sha256:e8539e0e2895a8191f1e1fe53ae75b1136409a37def8d00556fa9803d7cb116a"
+			},
+			{
+				"id": "20260801120000_contact_summary_and_socials",
+				"digest": "sha256:16910e77388ff52259e445055181b261511454240b98ef73a1a49273cc67df01"
+			},
+			{
+				"id": "20260801130000_contact_socials_checked",
+				"digest": "sha256:05b8cffa1888da8dd2ce21f458e68037d582a83e39e6342dde7e3900058f342b"
+			},
+			{
+				"id": "20260801140000_contact_intelligence",
+				"digest": "sha256:9d20f617ef9bbc68ef62a19a16d93125727d21fb8540a0a50a00b59d4640c720"
+			},
+			{
+				"id": "20260801160000_agent_conversations",
+				"digest": "sha256:d4c80115d4f0097f34eb1423cda0a63bf62ea4f96888c295228c86bbcad5a8b0"
+			},
+			{
+				"id": "20260801170000_conversations_on_deals",
+				"digest": "sha256:5ae2e0abfdf618226dc6b5cf1d1d2b90fc2d01ab8e25a948b8ccb7d3fd02cc96"
+			},
+			{
+				"id": "20260801180000_task_timeline_position",
+				"digest": "sha256:62e5b5235eaeb3949ea8872ce0fa4fda8a5cc393e7c73123d947c855c58278f5"
+			},
+			{
+				"id": "20260801190000_agent_task_attempts",
+				"digest": "sha256:875250934a96f273e7b5889866337a7b76ea7f55039403068d590971163f0a3c"
+			},
+			{
+				"id": "20260802120000_app_settings",
+				"digest": "sha256:51db8650c95105c672e18ca250db6c28d64291c2d456dacc516f05bac95e76c1"
+			},
+			{
+				"id": "20260803151440_add_workspace_organization",
+				"digest": "sha256:eed49320b8f193662ee08180bedcb7e5db1f27ef9db5ae34b4d03b06fa5fe414"
+			},
+			{
+				"id": "20260803160044_add_sso_provider",
+				"digest": "sha256:752ec4d94a7e504ee19d8c318b0061c1177c0158d904e2cbb81555f1ae4ac6ea"
+			},
+			{
+				"id": "20260803162518_workspace_profile",
+				"digest": "sha256:5bfa30a60e4a6d715ed643ffc228d4ce4045504490934cf127d0bb8ff9892c70"
+			},
+			{
+				"id": "20260803190000_workspace_onboarded_metadata",
+				"digest": "sha256:ea82357174876cdfbf255276ed963ee40ba649486491678b1a5dcc524bbde7ac"
+			},
+			{
+				"id": "20260803200000_blank_website_is_not_onboarded",
+				"digest": "sha256:2e1289d832cfb682aaba964c50f998c1c78650023917338eb129f72052087ebe"
+			},
+			{
+				"id": "20260803210000_agent_builder_foundation",
+				"digest": "sha256:d885de01d7de0fb629fb3fc8c62ff73a67d7a34acfbf37e33932caa047598e2d"
+			},
+			{
+				"id": "20260803210000_suppressed_contact",
+				"digest": "sha256:780188f8946d0546dbbab8a63700bb4e6c09c6c35dc380bab25ad54605ed11d3"
+			},
+			{
+				"id": "20260803220000_context_dev_api_key",
+				"digest": "sha256:99c2534ca02e38313a7f26836abb1e193ecb2b424ffac4cbe3470ed5f641f478"
+			},
+			{
+				"id": "20260804160000_agent_conversation_command_type",
+				"digest": "sha256:8d0c4745b39b11566a5b9228511f8aaa0a7f072cc92e50054dd2eeee1a0dc738"
+			},
+			{
+				"id": "20260804210000_agent_builder_artifacts",
+				"digest": "sha256:7063c2bc3d6e75732d1a4327b3681fafaeff95e1826bf21da1e7c0048829b6fd"
+			},
+			{
+				"id": "20260805120000_deal_description",
+				"digest": "sha256:1af186478d73900fd2e6df769ea46466d296878f82ea75592e1d5694a377425f"
+			},
+			{
+				"id": "20260805130000_builder_submission_concurrency",
+				"digest": "sha256:25b48ca892ade73c3158e549c0bacbcfc0205f8de6f45dcb5c99abc884a5738b"
+			},
+			{
+				"id": "20260805130000_multi_currency",
+				"digest": "sha256:b144c3a128a78cd148e5a9ec5dc89555c397db99a5c460576bcff908ece303d7"
+			},
+			{
+				"id": "20260805140000_single_active_conversation_share",
+				"digest": "sha256:8fbe801a07e10e91453cd41c0b4ee973004be2b1c8834fc7655faabe3e6e125f"
+			},
+			{
+				"id": "20260805150000_deal_base_currency",
+				"digest": "sha256:f9893718b1846be998d7d8e0126902e79377b91a7a5469f69121d3a14bcdb35c"
+			},
+			{
+				"id": "20260805160000_telemetry_install",
+				"digest": "sha256:0afca7b22aeacb70010db0932290d1cdd00e7e7945a5068b66cc61a17723291e"
+			},
+			{
+				"id": "20260805220000_conversation_attachments",
+				"digest": "sha256:42bca73c0f8075decb51ed0dbb3c9ced653308370504be760b59993a16738453"
+			},
+			{
+				"id": "20260806140000_dynamic_fields",
+				"digest": "sha256:1229299c646beaf5b4e75aca1f4bbec19818b2a02bea30ec2bef5294d103b327"
+			},
+			{
+				"id": "20260806150000_field_value_record_indexes_and_user_fk",
+				"digest": "sha256:dfd251fc0c7502adcf3a8c5370007ee5a0dbe1c2bd6cfe876b8dee84250d6e67"
+			},
+			{
+				"id": "20260806160000_agent_version_model_context_window",
+				"digest": "sha256:28932eb8768aa86f6fe68d8a9e8b469b78851721f44df3a82478995517930755"
+			},
+			{
+				"id": "20260807120000_outlook_mail",
+				"digest": "sha256:7c5e549e6f0f81b3a26b430745efd0b3b0df1f03ce0de060df30f78a556af72b"
+			},
+			{
+				"id": "20260809120000_slack_member_matches",
+				"digest": "sha256:465fbaf477b740eb28281a6325c0bbfe358a73885232ab4b74f02e5f496ae2e9"
+			},
+			{
+				"id": "20260810090000_agent_conversation_pending_input",
+				"digest": "sha256:b555436310692117316cf973401418d33bbc69f8d72a831fd11fee4393d5a00f"
+			},
+			{
+				"id": "20260810100000_agent_task_deal_events",
+				"digest": "sha256:8950800b3e9ef778b843690bd01d489094e32bc6d200eebbf902d3f84da52fab"
+			},
+			{
+				"id": "20260810110000_agent_event_conversation",
+				"digest": "sha256:d11a33222578692246dc4284d18fc8da39c9debbdcbe440c660de08dfa78997b"
+			},
+			{
+				"id": "20260810111000_canonical_builder_tokens",
+				"digest": "sha256:15a26a9d9a5661d4c2cf40968e8ad44b0be5230b72833804b8c6c8e507d82cb3"
+			},
+			{
+				"id": "20260810120000_plural_agent_triggers",
+				"digest": "sha256:19d94cb710aab6153a58eeffc3822a402ba58b56dbfa476b11b94f532cc43c57"
+			},
+			{
+				"id": "20260810120000_website_tracking",
+				"digest": "sha256:52856049b9cff1bd148a64c9cb859c491a47604a1f391070547254fbd123073c"
+			},
+			{
+				"id": "20260810130000_drop_unused_slack_unmatched",
+				"digest": "sha256:9969e135f1e929d23fcef5a622e4085d750f5dd60575bb284758b561193dcd34"
+			},
+			{
+				"id": "20260810130000_tracking_hardening",
+				"digest": "sha256:84639a254f9ee81aa015e0f857f4b6446f54e67610a9e401baf4412255b7687c"
+			},
+			{
+				"id": "20260810140000_source_attribution",
+				"digest": "sha256:90cb89989c9cd60a8389a9a8a6702cf2fcede07694a51f5cbcde07c13079cab8"
+			},
+			{
+				"id": "20260811050330_slack_workspace_grant",
+				"digest": "sha256:8db04d10f82cd7e09c196e27f861164dae3945163b348e524019a7e9c42aeed8"
+			},
+			{
+				"id": "20260811212311_slack_install_cancel_delivery_task_subject",
+				"digest": "sha256:810d7aa2b9fc24a9f07d33485932347c00c8b367ff3b7d6572b47c30dc3dc872"
+			},
+			{
+				"id": "20260820150251_archive_crm_records",
+				"digest": "sha256:aa183ef8f244371b7efedef49ed54833bd2f6104d2d9c3ba39c9ac84a5802e59"
+			},
+			{
+				"id": "20260820150700_list_building_fields",
+				"digest": "sha256:80bc2c24ce222c734325f35774893a9a0e1584c0dbe30285f2b26657275e4829"
+			},
+			{
+				"id": "20260820152910_add_api_keys",
+				"digest": "sha256:fcbbcf6f63f08e1b484ca8381719653b79eaca9919b19e2f1da387721379a9ab"
+			},
+			{
+				"id": "20260820154345_saved_views",
+				"digest": "sha256:8ce70e7445ba3c9c00b123068e58cef24b9f4d480c2ca3b3c3a732d065c57a1b"
+			},
+			{
+				"id": "20260820154825_field_show_on_filter",
+				"digest": "sha256:1bbf8c451df3565505fd9638513d82c389a14a16b353e257b885f5e8f177adf4"
+			},
+			{
+				"id": "20260820160000_backfill_seniority_function",
+				"digest": "sha256:9dca874a844e8148d30f382e10c111c88cec6ff3533e7e438e8aea8c46620093"
+			},
+			{
+				"id": "20260820161500_archive_scoped_uniqueness",
+				"digest": "sha256:cd9d6b2d3bef677b30a540439f57d0248af14757df0b96f9336922c6b265c01b"
+			},
+			{
+				"id": "20261020191459_mcp_integrations",
+				"digest": "sha256:994dbd31626b76b954a6699079810821df6cd8e9f347daf40f7c0bf49d2d45ef"
+			},
+			{
+				"id": "20261020191833_link_mcp_registration",
+				"digest": "sha256:6319e82ae0f6414bbb4754a7b79b0086637124417b33303be7e3502eedf8b557"
+			},
+			{
+				"id": "20261020221500_agent_event_stream_index",
+				"digest": "sha256:4de3f3e4765c1ffc7749b38ef44b4f0b5fc6363f9a02de32c528736d4daab497"
+			},
+			{
+				"id": "20261020224500_agent_conversation_permission_mode",
+				"digest": "sha256:a2642e254fcda6fc5ae2185a1cae6ce4e0d1034613340670883977cc60e1407e"
+			},
+			{
+				"id": "20261020225500_encrypt_builder_chat_events",
+				"digest": "sha256:58a00031a4dc5a2f472e7bdd8b4a4c3999c2e706c0bedfc2d5d3fa5f0406c4ee"
+			},
+			{
+				"id": "20261022153000_plural_builder_input_requests",
+				"digest": "sha256:69091d2d6d2a5f7af4e49ce090d67c531cd5d1c650ac7b79773d7d749427cda4"
+			},
+			{
+				"id": "20261129200000_inferops_sessions",
+				"digest": "sha256:3ce1f60f8a047b978948a05fe1c18a9d64f9cc8c31eb16371fcb09e98245759e"
+			},
+			{
+				"id": "20261204120000_external_links",
+				"digest": "sha256:0e59696ca78827aee71b57043a0cf1db0fe4667a722054f9ae72d20cb6fca39e"
+			},
+			{
+				"id": "20261206130000_company_contacts",
+				"digest": "sha256:d365c50b54c54e3b0ced310289a960683747682c72dc4c6dd5e8397210aff714"
+			},
+			{
+				"id": "20261206150000_pipeline_stages",
+				"digest": "sha256:7ea62bd24366538c3ef4a15cfbf6d3c0b5a84fe1c44f478bb31d1c58b3adbbde"
+			}
+		],
+		"after": []
+	},
+	"previousRelease": null
+}

@@ -1,0 +1,239 @@
+name: Producer publish
+
+on:
+  push:
+    branches: [release]
+
+concurrency:
+  group: producer-publish-${{ github.sha }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  COMPONENT: infercrm
+  TEMPLATE: .github/producer/infercrm.json
+  TOOLING: tools/inferops-producer
+
+jobs:
+  prepare:
+    name: check the publisher policy
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/release' && vars.INFERCRM_PRODUCER_PUBLISH == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: producer-release
+    permissions:
+      contents: read
+    outputs:
+      policy: ${{ steps.policy.outputs.sha }}
+      format: ${{ steps.preflight.outputs.format }}
+      dockerfile: ${{ steps.preflight.outputs.dockerfile }}
+    steps:
+      - name: Reject an unprotected or non-push trigger
+        env:
+          EVENT: ${{ github.event_name }}
+          PROTECTED: ${{ github.ref_protected }}
+        run: test "$EVENT" = push && test "$PROTECTED" = true
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: source
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: factory-level/inferops
+          token: ${{ secrets.INFEROPS_TOOLING_READ_TOKEN }}
+          ref: develop
+          persist-credentials: false
+          sparse-checkout: config/releases
+          path: policy
+
+      - name: Load the reviewed policy and record its commit
+        id: policy
+        run: |
+          cp policy/config/releases/publishers.json "source/$TOOLING/config/releases/publishers.json"
+          cp policy/config/releases/producer-commissioning.json "source/$TOOLING/config/releases/producer-commissioning.json"
+          echo "sha=$(git -C policy rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Check identity, protection and commissioning
+        id: preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRODUCER_TOOLING_READ_TOKEN: ${{ secrets.INFEROPS_TOOLING_READ_TOKEN }}
+          PRODUCER_POLICY_COMMIT: ${{ steps.policy.outputs.sha }}
+        run: |
+          PRODUCER_WORKFLOW_BLOB="$(git -C source rev-parse HEAD:.github/workflows/producer-publish.yml)"
+          PRODUCER_TOOLING_TREE="$(git -C source rev-parse "HEAD:$TOOLING")"
+          export PRODUCER_WORKFLOW_BLOB PRODUCER_TOOLING_TREE
+          node "source/$TOOLING/scripts/producer-publish.mjs" preflight "$COMPONENT" "source/$TEMPLATE"
+
+  build:
+    name: build and verify the image
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+
+      - name: Build the payload without an identity token
+        env:
+          FORMAT: ${{ needs.prepare.outputs.format }}
+          DOCKERFILE: ${{ needs.prepare.outputs.dockerfile }}
+        run: |
+          test -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}"
+          test "$FORMAT" = oci-image
+          test "$DOCKERFILE" = docker/infercrm.Dockerfile
+          mkdir -p "$RUNNER_TEMP/producer-handoff"
+          docker buildx build --provenance=false --file "$DOCKERFILE" --output "type=oci,dest=$RUNNER_TEMP/producer-handoff/payload,name=infercrm:verify" .
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        id: upload
+        with:
+          name: producer-build-infercrm
+          path: ${{ runner.temp }}/producer-handoff/payload
+          if-no-files-found: error
+          retention-days: 1
+
+      - name: Read the payload's migration set as InferOps admission reads it
+        run: |
+          docker load --input "$RUNNER_TEMP/producer-handoff/payload"
+          tools/producer/image-inventory.sh infercrm:verify > "$RUNNER_TEMP/inventory.txt"
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: package.json
+
+      - name: Install
+        env:
+          DATABASE_URL: postgres://build:unused@127.0.0.1:1/build
+        run: bun install --frozen-lockfile
+
+      - name: The payload carries the template's migration set
+        run: bun run producer image --inventory "$RUNNER_TEMP/inventory.txt"
+
+      - name: The template matches this commit's migrations
+        run: bun run producer template
+
+      - name: Parity with the pinned approved release
+        run: bun run producer parity
+
+  publish:
+    name: sign and publish the producer artifact
+    needs: [prepare, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: producer-release
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          path: source
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: factory-level/inferops
+          token: ${{ secrets.INFEROPS_TOOLING_READ_TOKEN }}
+          ref: ${{ needs.prepare.outputs.policy }}
+          persist-credentials: false
+          sparse-checkout: config/releases
+          path: policy
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: factory-level/inferops
+          token: ${{ secrets.INFEROPS_TOOLING_READ_TOKEN }}
+          ref: develop
+          persist-credentials: false
+          sparse-checkout: config/releases
+          path: policy-current
+
+      - name: Load the exact reviewed policy
+        env:
+          EXPECTED_POLICY: ${{ needs.prepare.outputs.policy }}
+        run: |
+          test "$(git -C policy rev-parse HEAD)" = "$EXPECTED_POLICY"
+          node "source/$TOOLING/scripts/producer-policy-snapshot.mjs" policy policy-current
+          cp policy/config/releases/publishers.json "source/$TOOLING/config/releases/publishers.json"
+          cp policy/config/releases/producer-commissioning.json "source/$TOOLING/config/releases/producer-commissioning.json"
+
+      - name: Pin the signing workflow and tooling
+        run: |
+          {
+            echo "PRODUCER_WORKFLOW_BLOB=$(git -C source rev-parse HEAD:.github/workflows/producer-publish.yml)"
+            echo "PRODUCER_TOOLING_TREE=$(git -C source rev-parse "HEAD:$TOOLING")"
+          } >> "$GITHUB_ENV"
+
+      - name: Recheck identity, protection and commissioning
+        id: preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRODUCER_TOOLING_READ_TOKEN: ${{ secrets.INFEROPS_TOOLING_READ_TOKEN }}
+          PRODUCER_POLICY_COMMIT: ${{ needs.prepare.outputs.policy }}
+        run: node "source/$TOOLING/scripts/producer-publish.mjs" preflight "$COMPONENT" "source/$TEMPLATE"
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact_id }}
+          merge-multiple: true
+          path: handoff
+
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed
+        id: auth
+        with:
+          workload_identity_provider: ${{ steps.preflight.outputs.workloadIdentityProvider }}
+          service_account: ${{ steps.preflight.outputs.serviceAccount }}
+          token_format: access_token
+          create_credentials_file: false
+
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac
+        with:
+          cosign-release: v2.5.3
+
+      - name: Copy the OCI archive with a pinned tool, never run it
+        env:
+          IMAGE: ${{ steps.preflight.outputs.image }}
+          REQUEST: ${{ steps.preflight.outputs.request }}
+          ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+        run: |
+          printf '%s' "$ACCESS_TOKEN" | docker login -u oauth2accesstoken --password-stdin "${IMAGE%%/*}"
+          mkdir -p image-metadata
+          docker run --rm --user "$(id -u):$(id -g)" \
+            -v "$PWD/handoff:/input:ro" -v "$PWD/image-metadata:/out" \
+            -v "$HOME/.docker/config.json:/auth.json:ro" \
+            quay.io/skopeo/stable@sha256:47853bb9fb24202af9110531ebd6e43c5f97701254ca290596640290d17942f4 \
+            copy --all --preserve-digests --authfile /auth.json --digestfile /out/digest \
+            oci-archive:/input/payload "docker://$IMAGE:request-$REQUEST"
+          node -e 'const fs=require("fs"); fs.writeFileSync("image-metadata/build.json",JSON.stringify({"containerimage.digest":fs.readFileSync("image-metadata/digest","utf8").trim()}))'
+
+      - name: Hash, sign and publish
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRODUCER_TOOLING_READ_TOKEN: ${{ secrets.INFEROPS_TOOLING_READ_TOKEN }}
+          GOOGLE_OAUTH_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
+          PRODUCER_POLICY_COMMIT: ${{ needs.prepare.outputs.policy }}
+        run: node "source/$TOOLING/scripts/producer-publish.mjs" publish "$COMPONENT" "source/$TEMPLATE" image-metadata/build.json
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: producer-published-infercrm
+          path: |
+            producer-descriptor.json
+            producer-metadata-*.json
+          if-no-files-found: error
+          retention-days: 7
