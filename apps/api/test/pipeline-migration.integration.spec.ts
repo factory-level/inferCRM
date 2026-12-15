@@ -4,6 +4,7 @@ import { DEFAULT_PIPELINE_ID, DEFAULT_STAGE_IDS } from "@crm/db/pipeline";
 import { SQL } from "bun";
 import { ConversionService } from "../src/currency/conversion.service";
 import { DashboardService } from "../src/dashboard/dashboard.service";
+import { bunSqlUrl } from "./bun-sql-url";
 
 const MIGRATION = new URL(
 	"../../../packages/db/prisma/migrations/20261206150000_pipeline_stages/migration.sql",
@@ -27,10 +28,7 @@ let sql: SQL;
 let companyId = "";
 
 beforeAll(async () => {
-	const raw = process.env.TEST_DATABASE_URL ?? "";
-	const url = raw ? new URL(raw) : undefined;
-	url?.searchParams.delete("schema");
-	sql = new SQL(url?.toString() ?? raw);
+	sql = new SQL(bunSqlUrl(process.env.TEST_DATABASE_URL ?? ""));
 	await sql.unsafe(`CREATE SCHEMA "${schema}"`);
 	await sql.begin(async (tx) => {
 		await tx.unsafe(`SET LOCAL search_path TO "${schema}"`);
