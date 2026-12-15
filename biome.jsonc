@@ -20,6 +20,7 @@
 			"!.agents",
 			"!tools/oxlint/anti-slop",
 			"!tools/producer/fixtures",
+			"!tools/inferops-producer",
 			"!skills-lock.json"
 		]
 	},

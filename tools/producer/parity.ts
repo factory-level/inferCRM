@@ -210,7 +210,7 @@ export type ParityInput = {
 	template: ProducerTemplate;
 };
 
-export type ParityReceipt = {
+type ParityReceipt = {
 	version: string;
 	approvedCommit: string;
 	approvedTree: string;

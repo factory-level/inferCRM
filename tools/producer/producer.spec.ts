@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { YAML } from "bun";
 import * as z from "zod";
@@ -298,19 +298,22 @@ describe("the image's migration inventory", () => {
 	});
 });
 
-const step = z.object({ run: z.string().optional() }).loose();
+const step = z
+	.object({ run: z.string().optional(), uses: z.string().optional() })
+	.loose();
 const job = z
 	.object({
 		permissions: z.record(z.string(), z.string()).optional(),
 		if: z.string().optional(),
 		uses: z.string().optional(),
-		needs: z.string().optional(),
-		with: z.record(z.string(), z.string()).optional(),
+		needs: z.union([z.string(), z.array(z.string())]).optional(),
+		environment: z.string().optional(),
 		steps: z.array(step).optional(),
 	})
 	.loose();
 const workflow = z
 	.object({
+		on: z.record(z.string(), z.unknown()),
 		permissions: z.record(z.string(), z.string()),
 		jobs: z.record(z.string(), job),
 	})
@@ -319,13 +322,52 @@ const workflow = z
 const parseWorkflow = (path: string) =>
 	workflow.parse(YAML.parse(read(path).toString("utf8")));
 
+const toolingFiles = (directory: string): string[] =>
+	readdirSync(join(root, directory), { withFileTypes: true }).flatMap(
+		(entry) => {
+			const path = `${directory}/${entry.name}`;
+			if (entry.isDirectory()) return toolingFiles(path);
+			expect(entry.isFile()).toBe(true);
+			return [path];
+		},
+	);
+
+describe("the vendored InferOps producer tooling", () => {
+	const { path, files } = PRODUCER.tooling;
+
+	it("holds exactly the pinned files, byte for byte", () => {
+		const found = toolingFiles(path).sort();
+		expect(found).toEqual(
+			Object.keys(files)
+				.map((file) => `${path}/${file}`)
+				.sort(),
+		);
+		for (const [file, blob] of Object.entries(files)) {
+			expect(gitBlob(read(`${path}/${file}`))).toBe(blob);
+		}
+	});
+
+	it("holds only regular tracked files", () => {
+		const modes = repository
+			.entries("HEAD")
+			.filter((entry) => entry.path.startsWith(`${path}/`))
+			.map((entry) => entry.mode);
+		expect(modes).toEqual(Object.keys(files).map(() => "100644"));
+		expect(existsSync(join(root, ".gitmodules"))).toBe(false);
+	});
+});
+
 describe("the producer workflows", () => {
 	const verify = parseWorkflow(PRODUCER.paths.workflows.verify);
 	const publish = parseWorkflow(PRODUCER.paths.workflows.publish);
+	const names = PRODUCER.publish.jobs;
+	const publishJob = publish.jobs[names.publish];
 	const jobs = [
 		...Object.entries(verify.jobs),
 		...Object.entries(publish.jobs),
 	];
+	const runs = (steps: z.infer<typeof step>[] = []) =>
+		steps.map((item) => item.run ?? "");
 
 	it("read by default and grant an identity token only to publish", () => {
 		expect(verify.permissions).toEqual({ contents: "read" });
@@ -333,59 +375,120 @@ describe("the producer workflows", () => {
 		const tokens = jobs
 			.filter(([, value]) => value.permissions?.["id-token"] === "write")
 			.map(([name]) => name);
-		expect(tokens).toEqual(["publish"]);
-	});
-
-	it("keep the private InferOps call out of the pull request workflow", () => {
-		const calls = Object.values(verify.jobs).filter((value) =>
-			value.uses?.startsWith(PRODUCER.tooling.repository),
-		);
-		expect(calls).toEqual([]);
-	});
-
-	it("publish only from a release push once the variable is set", () => {
-		const gate = "vars.INFERCRM_PRODUCER_PUBLISH == 'true'";
-		const condition = publish.jobs.publish?.if ?? "";
-		expect(condition).toContain("github.event_name == 'push'");
-		expect(condition).toContain("github.ref == 'refs/heads/release'");
-		expect(condition).toContain(gate);
-		expect(publish.jobs.verify?.if ?? "").toContain(gate);
-		expect(publish.jobs.publish?.needs).toBe("verify");
-	});
-
-	it("call the reusable InferOps workflow pinned by commit", () => {
-		const job = publish.jobs.publish;
-		expect(job?.uses).toBe(
-			`${PRODUCER.tooling.repository}/${PRODUCER.tooling.workflow}@${PRODUCER.tooling.commit}`,
-		);
-		expect(job?.with).toEqual({
-			component: PRODUCER.component,
-			descriptor_template: PRODUCER.paths.template,
+		expect(tokens).toEqual([names.publish]);
+		expect(publish.jobs[names.build]?.permissions).toEqual({
+			contents: "read",
 		});
-		expect(publish.jobs.verify?.uses).toBe(
-			`./${PRODUCER.paths.workflows.verify}`,
-		);
 	});
 
-	it("run no deploy or signing tool in their own steps", () => {
-		const commands = jobs.flatMap(([, value]) =>
-			(value.steps ?? []).map((item) => item.run ?? ""),
+	it("run every job inline, with no reusable workflow", () => {
+		expect(jobs.filter(([, value]) => value.uses)).toEqual([]);
+		expect(Object.keys(verify.on)).not.toContain("workflow_call");
+	});
+
+	it("pin every action to a full commit", () => {
+		const actions = jobs.flatMap(([, value]) =>
+			(value.steps ?? []).flatMap((item) => (item.uses ? [item.uses] : [])),
 		);
-		for (const command of commands) {
-			expect(command).not.toMatch(
-				/\b(gcloud|pulumi|wrangler|kubectl|terraform|skopeo|cosign)\b/,
-			);
+		expect(actions.length).toBeGreaterThan(0);
+		for (const action of actions) {
+			expect(action).toMatch(/^[\w.-]+\/[\w./-]+@[0-9a-f]{40}$/);
 		}
 	});
 
-	it("build the image the producer publishes", () => {
-		const commands = (verify.jobs.verify?.steps ?? []).map(
-			(item) => item.run ?? "",
+	it("publish only from a release push once the variable is set", () => {
+		expect(Object.keys(publish.on)).toEqual(["push"]);
+		const condition = publish.jobs[names.prepare]?.if ?? "";
+		expect(condition).toContain("github.event_name == 'push'");
+		expect(condition).toContain("github.ref == 'refs/heads/release'");
+		expect(condition).toContain(PRODUCER.publish.gate);
+		expect(publish.jobs[names.build]?.needs).toBe(names.prepare);
+		expect(publishJob?.needs).toEqual([names.prepare, names.build]);
+	});
+
+	it("read the InferOps token in publish only from the release environment", () => {
+		const text = read(PRODUCER.paths.workflows.publish).toString("utf8");
+		const readers = Object.entries(publish.jobs)
+			.filter(([, value]) =>
+				JSON.stringify(value).includes("INFEROPS_TOOLING_READ_TOKEN"),
+			)
+			.map(([name, value]) => [name, value.environment]);
+		expect(readers).toEqual([
+			[names.prepare, PRODUCER.publish.environment],
+			[names.publish, PRODUCER.publish.environment],
+		]);
+		expect(text).not.toContain("secrets: inherit");
+	});
+
+	it("sign only with the vendored tooling, pinned by object id", () => {
+		const commands = runs(publishJob?.steps);
+		const scripts = commands
+			.join("\n")
+			.match(/node "source\/\$TOOLING\/[^"]+"/g);
+		expect(scripts).toEqual([
+			'node "source/$TOOLING/scripts/producer-policy-snapshot.mjs"',
+			'node "source/$TOOLING/scripts/producer-publish.mjs"',
+			`node "source/$TOOLING/${PRODUCER.tooling.entry}"`,
+		]);
+		const pin = commands.join("\n");
+		expect(pin).toContain(
+			`PRODUCER_WORKFLOW_BLOB=$(git -C source rev-parse HEAD:${PRODUCER.paths.workflows.publish})`,
 		);
+		expect(pin).toContain(
+			'PRODUCER_TOOLING_TREE=$(git -C source rev-parse "HEAD:$TOOLING")',
+		);
+		expect(publish.env).toMatchObject({
+			COMPONENT: PRODUCER.component,
+			TEMPLATE: PRODUCER.paths.template,
+			TOOLING: PRODUCER.tooling.path,
+		});
+		for (const command of commands) {
+			expect(command).not.toMatch(/\b(bun|npm|npx|pnpm|yarn)\b/);
+		}
+		const inline = pin.match(/\bnode -e\b|docker run [^\n]*/g);
+		expect(inline).toEqual([
+			'docker run --rm --user "$(id -u):$(id -g)" \\',
+			"node -e",
+		]);
+		expect(pin).toMatch(/quay\.io\/skopeo\/stable@sha256:[0-9a-f]{64}/);
+	});
+
+	it("run no deploy tool, and sign only in publish", () => {
+		const deploy = new RegExp(
+			`\\b(${PRODUCER.publish.deployTools.join("|")})\\b`,
+		);
+		const signing = new RegExp(
+			`\\b(${PRODUCER.publish.signingTools.join("|")})\\b`,
+		);
+		for (const [name, value] of jobs) {
+			for (const command of runs(value.steps)) {
+				expect(command).not.toMatch(deploy);
+				if (name !== names.publish) expect(command).not.toMatch(signing);
+			}
+		}
+	});
+
+	it("build the image the producer publishes, without an identity token", () => {
 		expect(
-			commands.some((command) =>
+			runs(verify.jobs.verify?.steps).some((command) =>
 				command.includes(`--file ${PRODUCER.paths.dockerfile}`),
 			),
 		).toBe(true);
+		const build = runs(publish.jobs[names.build]?.steps).join("\n");
+		expect(build).toContain("ACTIONS_ID_TOKEN_REQUEST_TOKEN:-");
+		expect(build).toContain("bun run producer parity");
+		expect(build).toContain("bun run producer image");
+		expect(build).toContain(
+			`test "$DOCKERFILE" = ${PRODUCER.paths.dockerfile}`,
+		);
+		const steps = publish.jobs[names.build]?.steps ?? [];
+		const upload = steps.findIndex((item) =>
+			item.uses?.startsWith("actions/upload-artifact@"),
+		);
+		const install = steps.findIndex((item) =>
+			(item.run ?? "").includes("bun install"),
+		);
+		expect(upload).toBeGreaterThan(0);
+		expect(upload).toBeLessThan(install);
 	});
 });

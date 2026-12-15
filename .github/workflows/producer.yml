@@ -5,7 +5,6 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main, release]
-  workflow_call:
 
 concurrency:
   group: producer-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -28,7 +27,7 @@ jobs:
     env:
       HAS_INFEROPS_READ: ${{ secrets.INFEROPS_TOOLING_READ_TOKEN != '' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -47,19 +46,15 @@ jobs:
           fetch "config/releases/approved/infercrm-${version}.json" > "$legacy/manifest.json"
           fetch docker/infercrm.Dockerfile > "$legacy/infercrm.Dockerfile"
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
 
       - name: Build the image exactly as the producer builds it
         run: docker buildx build --provenance=false --file docker/infercrm.Dockerfile --load --tag infercrm:verify .
 
       - name: Read the image's migration set as InferOps admission reads it
-        run: |
-          docker run --rm --network=none --entrypoint=bun infercrm:verify -e "const fs = require('node:fs'); const crypto = require('node:crypto');
-          const root = '/app/packages/db/prisma/migrations';
-          const order = fs.readdirSync(root, {withFileTypes:true}).filter(e => e.isDirectory()).map(e => e.name).sort().map(id => ({id, digest:'sha256:'+crypto.createHash('sha256').update(fs.readFileSync(root+'/'+id+'/migration.sql')).digest('hex')}));
-          console.log('LOCKED_MIGRATION_INVENTORY='+JSON.stringify(order));" > "$RUNNER_TEMP/inventory.txt"
+        run: tools/producer/image-inventory.sh infercrm:verify > "$RUNNER_TEMP/inventory.txt"
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
         with:
           bun-version-file: package.json
 

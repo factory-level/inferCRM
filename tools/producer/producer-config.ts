@@ -27,9 +27,31 @@ export const PRODUCER = {
 		requires: { inferlab: { min: 1, max: 1 } },
 	},
 	tooling: {
-		repository: "factory-level/inferops",
-		workflow: ".github/workflows/_publish-producer.yml",
-		commit: "37449e1678714dcbf30f5bd789dae3003f5148f8",
+		path: "tools/inferops-producer",
+		entry: "scripts/producer-publish.mjs",
+		files: {
+			"config/releases/schemas/v1.mjs":
+				"edbdcfd431c25c7ba3c274000ff2ee66cc1e8d35",
+			"scripts/producer-certificate.mjs":
+				"1fe89f7624b8e4538d636424b12d466e3f51297c",
+			"scripts/producer-policy-snapshot.mjs":
+				"69cf916994020b155b1835271fefc7444163d6d4",
+			"scripts/producer-policy.cjs": "e72beb6b84160252501879b286fdce7f3f173f23",
+			"scripts/producer-publish.mjs":
+				"66098f246eb9301d7a79b117f7462e9bc7220acd",
+			"scripts/producer-verification.mjs":
+				"1f110c5fad754723352f9085be9c897911d9d5c4",
+			"scripts/release-contract.mjs":
+				"1ce7e42760c00cbae3f0b49062c216dcd8699fec",
+			"scripts/release.mjs": "f0b368636f519d116ff77c095f88cbdc631b79f0",
+		},
+	},
+	publish: {
+		gate: "vars.INFERCRM_PRODUCER_PUBLISH == 'true'",
+		environment: "producer-release",
+		jobs: { prepare: "prepare", build: "build", publish: "publish" },
+		deployTools: ["gcloud", "pulumi", "wrangler", "kubectl", "terraform"],
+		signingTools: ["skopeo", "cosign"],
 	},
 	fixtures: {
 		manifest: {
