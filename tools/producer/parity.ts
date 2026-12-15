@@ -161,9 +161,15 @@ export function approvedOrder(manifest: ApprovedManifest): Migration[] {
 export function dockerInstructions(text: string): string[] {
 	const instructions: string[] = [];
 	let pending = "";
+	let header = true;
 	for (const raw of text.split(/\r?\n/)) {
 		const line = raw.trim();
+		if (header && /^#\s*[a-z]+\s*=/i.test(line)) {
+			instructions.push(line.replace(/\s+/g, "").toLowerCase());
+			continue;
+		}
 		if (line === "" || line.startsWith("#")) continue;
+		header = false;
 		if (line.endsWith("\\")) {
 			pending += `${line.slice(0, -1)} `;
 			continue;

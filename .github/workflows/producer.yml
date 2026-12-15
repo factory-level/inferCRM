@@ -32,6 +32,20 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Fetch the release InferOps approves today, before any branch code runs
+        if: env.HAS_INFEROPS_READ == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.INFEROPS_TOOLING_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          legacy="$RUNNER_TEMP/legacy"
+          mkdir -p "$legacy"
+          fetch() { gh api -H "Accept: application/vnd.github.raw" "repos/factory-level/inferops/contents/$1?ref=develop"; }
+          version="$(fetch infra/deploy/infercrm/RELEASE | tr -d '[:space:]')"
+          [[ "$version" =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]] || { echo "::error::RELEASE is not a version"; exit 1; }
+          fetch "config/releases/approved/infercrm-${version}.json" > "$legacy/manifest.json"
+          fetch docker/infercrm.Dockerfile > "$legacy/infercrm.Dockerfile"
+
       - uses: docker/setup-buildx-action@v3
 
       - name: Build the image exactly as the producer builds it
@@ -64,18 +78,7 @@ jobs:
 
       - name: Parity with the release InferOps approves today
         if: env.HAS_INFEROPS_READ == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.INFEROPS_TOOLING_READ_TOKEN }}
-        run: |
-          set -euo pipefail
-          legacy="$RUNNER_TEMP/legacy"
-          mkdir -p "$legacy"
-          fetch() { gh api -H "Accept: application/vnd.github.raw" "repos/factory-level/inferops/contents/$1?ref=develop"; }
-          version="$(fetch infra/deploy/infercrm/RELEASE | tr -d '[:space:]')"
-          [[ "$version" =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]] || { echo "::error::RELEASE is not a version"; exit 1; }
-          fetch "config/releases/approved/infercrm-${version}.json" > "$legacy/manifest.json"
-          fetch docker/infercrm.Dockerfile > "$legacy/infercrm.Dockerfile"
-          bun run producer parity --manifest "$legacy/manifest.json" --dockerfile "$legacy/infercrm.Dockerfile"
+        run: bun run producer parity --manifest "$RUNNER_TEMP/legacy/manifest.json" --dockerfile "$RUNNER_TEMP/legacy/infercrm.Dockerfile"
 
       - run: bun run test:producer
 

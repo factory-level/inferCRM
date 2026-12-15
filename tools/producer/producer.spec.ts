@@ -171,11 +171,98 @@ describe("parity with the old InferOps build", () => {
 	});
 });
 
+class AlteredRepository extends Repository {
+	constructor(
+		private readonly change: {
+			ancestor?: boolean;
+			dockerignore?: string;
+			attributes?: boolean;
+		},
+	) {
+		super(root);
+	}
+
+	override isAncestor(ancestor: string, descendant: string): boolean {
+		return this.change.ancestor ?? super.isAncestor(ancestor, descendant);
+	}
+
+	override file(commit: string, path: string): Buffer | null {
+		if (
+			path === PRODUCER.paths.dockerignore &&
+			this.change.dockerignore !== undefined
+		) {
+			return Buffer.from(this.change.dockerignore);
+		}
+		return super.file(commit, path);
+	}
+
+	override entries(commit: string) {
+		const entries = super.entries(commit);
+		if (!this.change.attributes) return entries;
+		return [
+			...entries,
+			{
+				mode: "100644",
+				type: "blob",
+				object: "0".repeat(40),
+				path: `apps/${PRODUCER.context.attributesFile}`,
+			},
+		];
+	}
+}
+
+describe("parity with an altered repository", () => {
+	const altered = (
+		change: ConstructorParameters<typeof AlteredRepository>[0],
+	) =>
+		checkParity({
+			repository: new AlteredRepository(change),
+			manifest,
+			legacyDockerfile,
+			buildCommit: head,
+			template,
+		}).problems.join("\n");
+
+	it("fails when the build commit does not contain the approved commit", () => {
+		expect(altered({ ancestor: false })).toContain(
+			"does not contain the approved commit",
+		);
+	});
+
+	it("fails when the build context ignores more than .git", () => {
+		expect(altered({ dockerignore: ".git\napps\n" })).toContain(
+			"must exclude only",
+		);
+	});
+
+	it("fails when git attributes can make the archive differ from the checkout", () => {
+		expect(altered({ attributes: true })).toContain(
+			"has git attributes or submodules",
+		);
+	});
+
+	it("fails when the approved archive size differs", () => {
+		const tampered = {
+			...manifest,
+			artifact: { ...manifest.artifact, bytes: manifest.artifact.bytes + 1 },
+		};
+		expect(parity({ manifest: tampered }).join("\n")).toContain(
+			`not ${manifest.artifact.bytes + 1}`,
+		);
+	});
+});
+
 describe("Dockerfile instructions", () => {
 	it("ignore comments, blank lines and line continuations", () => {
 		expect(
 			dockerInstructions("# note\nFROM a\n\nRUN one \\\n  && two\n"),
 		).toEqual(["FROM a", "RUN one && two"]);
+	});
+
+	it("keep parser directives, so a new frontend fails parity", () => {
+		expect(
+			dockerInstructions("# syntax = docker/dockerfile:1\nFROM a\n"),
+		).toEqual(["#syntax=docker/dockerfile:1", "FROM a"]);
 	});
 });
 
@@ -195,11 +282,19 @@ describe("the image's migration inventory", () => {
 				line(template.migrations.order.slice(1)),
 				template,
 			),
-		).toHaveLength(1);
+		).toEqual([expect.stringContaining("not the template's")]);
 	});
 
 	it("fails without exactly one inventory line", () => {
-		expect(imageInventoryProblems("", template)).toHaveLength(1);
+		expect(imageInventoryProblems("", template)).toEqual([
+			"The image printed no single migration inventory",
+		]);
+	});
+
+	it("fails on a malformed inventory", () => {
+		expect(
+			imageInventoryProblems(line([]).replace("[]", "[1]"), template),
+		).toEqual(["The image's migration inventory is malformed"]);
 	});
 });
 
@@ -252,7 +347,7 @@ describe("the producer workflow", () => {
 		});
 	});
 
-	it("never runs a deploy tool", () => {
+	it("runs no deploy or signing tool in its own steps", () => {
 		const commands = jobs.flatMap(([, value]) =>
 			(value.steps ?? []).map((item) => item.run ?? ""),
 		);

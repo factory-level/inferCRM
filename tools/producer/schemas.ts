@@ -4,7 +4,7 @@ import { PRODUCER } from "./producer-config";
 const commit = z.string().regex(/^[0-9a-f]{40}$/);
 const hex = z.string().regex(/^[0-9a-f]{64}$/);
 const digest = z.string().regex(/^sha256:[0-9a-f]{64}$/);
-const migrationId = z.string().regex(/^[A-Za-z0-9_-]+$/);
+const migrationId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/);
 const major = z.number().int().positive();
 const range = z.strictObject({ min: major, max: major });
 
