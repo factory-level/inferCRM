@@ -1,0 +1,95 @@
+name: Producer
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main, release]
+
+concurrency:
+  group: producer-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+  DO_NOT_TRACK: 1
+
+jobs:
+  verify:
+    name: verify producer inputs and image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      HAS_INFEROPS_READ: ${{ secrets.INFEROPS_TOOLING_READ_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build the image exactly as the producer builds it
+        run: docker buildx build --provenance=false --file docker/infercrm.Dockerfile --load --tag infercrm:verify .
+
+      - name: Read the image's migration set as InferOps admission reads it
+        run: |
+          docker run --rm --network=none --entrypoint=bun infercrm:verify -e "const fs = require('node:fs'); const crypto = require('node:crypto');
+          const root = '/app/packages/db/prisma/migrations';
+          const order = fs.readdirSync(root, {withFileTypes:true}).filter(e => e.isDirectory()).map(e => e.name).sort().map(id => ({id, digest:'sha256:'+crypto.createHash('sha256').update(fs.readFileSync(root+'/'+id+'/migration.sql')).digest('hex')}));
+          console.log('LOCKED_MIGRATION_INVENTORY='+JSON.stringify(order));" > "$RUNNER_TEMP/inventory.txt"
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Install
+        env:
+          DATABASE_URL: postgres://build:unused@127.0.0.1:1/build
+        run: bun install --frozen-lockfile
+
+      - name: The image carries the template's migration set
+        run: bun run producer image --inventory "$RUNNER_TEMP/inventory.txt"
+
+      - name: The template matches this commit's migrations
+        run: bun run producer template
+
+      - name: Parity with the pinned approved release
+        run: bun run producer parity
+
+      - name: Parity with the release InferOps approves today
+        if: env.HAS_INFEROPS_READ == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.INFEROPS_TOOLING_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          legacy="$RUNNER_TEMP/legacy"
+          mkdir -p "$legacy"
+          fetch() { gh api -H "Accept: application/vnd.github.raw" "repos/factory-level/inferops/contents/$1?ref=develop"; }
+          version="$(fetch infra/deploy/infercrm/RELEASE | tr -d '[:space:]')"
+          [[ "$version" =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$ ]] || { echo "::error::RELEASE is not a version"; exit 1; }
+          fetch "config/releases/approved/infercrm-${version}.json" > "$legacy/manifest.json"
+          fetch docker/infercrm.Dockerfile > "$legacy/infercrm.Dockerfile"
+          bun run producer parity --manifest "$legacy/manifest.json" --dockerfile "$legacy/infercrm.Dockerfile"
+
+      - run: bun run test:producer
+
+  publish:
+    name: publish the producer artifact
+    needs: verify
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/release' && vars.INFERCRM_PRODUCER_PUBLISH == 'true' }}
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: factory-level/inferops/.github/workflows/_publish-producer.yml@37449e1678714dcbf30f5bd789dae3003f5148f8
+    with:
+      component: infercrm
+      descriptor_template: .github/producer/infercrm.json
+    secrets:
+      tooling_read_token: ${{ secrets.INFEROPS_TOOLING_READ_TOKEN }}

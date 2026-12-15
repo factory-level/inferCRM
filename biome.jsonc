@@ -19,6 +19,7 @@
 			"!.claude",
 			"!.agents",
 			"!tools/oxlint/anti-slop",
+			"!tools/producer/fixtures",
 			"!skills-lock.json"
 		]
 	},
