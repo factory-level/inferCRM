@@ -7,7 +7,10 @@ export const PRODUCER = {
 		template: ".github/producer/infercrm.json",
 		dockerfile: "docker/infercrm.Dockerfile",
 		dockerignore: ".dockerignore",
-		workflow: ".github/workflows/producer.yml",
+		workflows: {
+			verify: ".github/workflows/producer.yml",
+			publish: ".github/workflows/producer-publish.yml",
+		},
 		migrations: "packages/db/prisma/migrations",
 		migrationFile: "migration.sql",
 	},

@@ -1,0 +1,35 @@
+name: Producer publish
+
+on:
+  push:
+    branches: [release]
+
+concurrency:
+  group: producer-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: ${{ vars.INFERCRM_PRODUCER_PUBLISH == 'true' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/producer.yml
+    secrets: inherit
+
+  publish:
+    name: publish the producer artifact
+    needs: verify
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/release' && vars.INFERCRM_PRODUCER_PUBLISH == 'true' }}
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    uses: factory-level/inferops/.github/workflows/_publish-producer.yml@37449e1678714dcbf30f5bd789dae3003f5148f8
+    with:
+      component: infercrm
+      descriptor_template: .github/producer/infercrm.json
+    secrets:
+      tooling_read_token: ${{ secrets.INFEROPS_TOOLING_READ_TOKEN }}

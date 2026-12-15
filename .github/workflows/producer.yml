@@ -5,9 +5,10 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main, release]
+  workflow_call:
 
 concurrency:
-  group: producer-${{ github.event.pull_request.number || github.ref }}
+  group: producer-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -81,18 +82,3 @@ jobs:
         run: bun run producer parity --manifest "$RUNNER_TEMP/legacy/manifest.json" --dockerfile "$RUNNER_TEMP/legacy/infercrm.Dockerfile"
 
       - run: bun run test:producer
-
-  publish:
-    name: publish the producer artifact
-    needs: verify
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/release' && vars.INFERCRM_PRODUCER_PUBLISH == 'true' }}
-    permissions:
-      contents: read
-      actions: read
-      id-token: write
-    uses: factory-level/inferops/.github/workflows/_publish-producer.yml@37449e1678714dcbf30f5bd789dae3003f5148f8
-    with:
-      component: infercrm
-      descriptor_template: .github/producer/infercrm.json
-    secrets:
-      tooling_read_token: ${{ secrets.INFEROPS_TOOLING_READ_TOKEN }}

@@ -304,6 +304,7 @@ const job = z
 		permissions: z.record(z.string(), z.string()).optional(),
 		if: z.string().optional(),
 		uses: z.string().optional(),
+		needs: z.string().optional(),
 		with: z.record(z.string(), z.string()).optional(),
 		steps: z.array(step).optional(),
 	})
@@ -315,39 +316,58 @@ const workflow = z
 	})
 	.loose();
 
-describe("the producer workflow", () => {
-	const parsed = workflow.parse(
-		YAML.parse(read(PRODUCER.paths.workflow).toString("utf8")),
-	);
-	const jobs = Object.entries(parsed.jobs);
+const parseWorkflow = (path: string) =>
+	workflow.parse(YAML.parse(read(path).toString("utf8")));
 
-	it("reads by default and grants an identity token only to publish", () => {
-		expect(parsed.permissions).toEqual({ contents: "read" });
+describe("the producer workflows", () => {
+	const verify = parseWorkflow(PRODUCER.paths.workflows.verify);
+	const publish = parseWorkflow(PRODUCER.paths.workflows.publish);
+	const jobs = [
+		...Object.entries(verify.jobs),
+		...Object.entries(publish.jobs),
+	];
+
+	it("read by default and grant an identity token only to publish", () => {
+		expect(verify.permissions).toEqual({ contents: "read" });
+		expect(publish.permissions).toEqual({ contents: "read" });
 		const tokens = jobs
 			.filter(([, value]) => value.permissions?.["id-token"] === "write")
 			.map(([name]) => name);
 		expect(tokens).toEqual(["publish"]);
 	});
 
-	it("publishes only from a release push once the variable is set", () => {
-		const condition = parsed.jobs.publish?.if ?? "";
-		expect(condition).toContain("github.event_name == 'push'");
-		expect(condition).toContain("github.ref == 'refs/heads/release'");
-		expect(condition).toContain("vars.INFERCRM_PRODUCER_PUBLISH == 'true'");
+	it("keep the private InferOps call out of the pull request workflow", () => {
+		const calls = Object.values(verify.jobs).filter((value) =>
+			value.uses?.startsWith(PRODUCER.tooling.repository),
+		);
+		expect(calls).toEqual([]);
 	});
 
-	it("calls the reusable InferOps workflow pinned by commit", () => {
-		const publish = parsed.jobs.publish;
-		expect(publish?.uses).toBe(
+	it("publish only from a release push once the variable is set", () => {
+		const gate = "vars.INFERCRM_PRODUCER_PUBLISH == 'true'";
+		const condition = publish.jobs.publish?.if ?? "";
+		expect(condition).toContain("github.event_name == 'push'");
+		expect(condition).toContain("github.ref == 'refs/heads/release'");
+		expect(condition).toContain(gate);
+		expect(publish.jobs.verify?.if ?? "").toContain(gate);
+		expect(publish.jobs.publish?.needs).toBe("verify");
+	});
+
+	it("call the reusable InferOps workflow pinned by commit", () => {
+		const job = publish.jobs.publish;
+		expect(job?.uses).toBe(
 			`${PRODUCER.tooling.repository}/${PRODUCER.tooling.workflow}@${PRODUCER.tooling.commit}`,
 		);
-		expect(publish?.with).toEqual({
+		expect(job?.with).toEqual({
 			component: PRODUCER.component,
 			descriptor_template: PRODUCER.paths.template,
 		});
+		expect(publish.jobs.verify?.uses).toBe(
+			`./${PRODUCER.paths.workflows.verify}`,
+		);
 	});
 
-	it("runs no deploy or signing tool in its own steps", () => {
+	it("run no deploy or signing tool in their own steps", () => {
 		const commands = jobs.flatMap(([, value]) =>
 			(value.steps ?? []).map((item) => item.run ?? ""),
 		);
@@ -358,8 +378,8 @@ describe("the producer workflow", () => {
 		}
 	});
 
-	it("builds the image the producer publishes", () => {
-		const commands = (parsed.jobs.verify?.steps ?? []).map(
+	it("build the image the producer publishes", () => {
+		const commands = (verify.jobs.verify?.steps ?? []).map(
 			(item) => item.run ?? "",
 		);
 		expect(
