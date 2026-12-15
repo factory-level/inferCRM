@@ -406,9 +406,11 @@ describe("the producer workflows", () => {
 		expect(publishJob?.needs).toEqual([names.prepare, names.build]);
 	});
 
-	it("read the InferOps token in publish only from the release environment", () => {
-		const text = read(PRODUCER.paths.workflows.publish).toString("utf8");
-		const readers = Object.entries(publish.jobs)
+	it("read the InferOps token only in the release environment", () => {
+		const text = [verify, publish]
+			.map((value) => JSON.stringify(value))
+			.join("\n");
+		const readers = jobs
 			.filter(([, value]) =>
 				JSON.stringify(value).includes("INFEROPS_TOOLING_READ_TOKEN"),
 			)
@@ -417,7 +419,7 @@ describe("the producer workflows", () => {
 			[names.prepare, PRODUCER.publish.environment],
 			[names.publish, PRODUCER.publish.environment],
 		]);
-		expect(text).not.toContain("secrets: inherit");
+		expect(text).not.toContain("inherit");
 	});
 
 	it("sign only with the vendored tooling, pinned by object id", () => {
