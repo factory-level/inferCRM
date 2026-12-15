@@ -27,7 +27,10 @@ let sql: SQL;
 let companyId = "";
 
 beforeAll(async () => {
-	sql = new SQL(process.env.TEST_DATABASE_URL ?? "");
+	const raw = process.env.TEST_DATABASE_URL ?? "";
+	const url = raw ? new URL(raw) : undefined;
+	url?.searchParams.delete("schema");
+	sql = new SQL(url?.toString() ?? raw);
 	await sql.unsafe(`CREATE SCHEMA "${schema}"`);
 	await sql.begin(async (tx) => {
 		await tx.unsafe(`SET LOCAL search_path TO "${schema}"`);
