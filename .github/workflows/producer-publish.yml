@@ -44,7 +44,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: factory-level/inferops
-          token: ${{ secrets.INFEROPS_TOOLING_READ_TOKEN }}
+          ssh-key: ${{ secrets.INFEROPS_POLICY_DEPLOY_KEY }}
           ref: develop
           persist-credentials: false
           sparse-checkout: config/releases
@@ -61,7 +61,6 @@ jobs:
         id: preflight
         env:
           GH_TOKEN: ${{ github.token }}
-          PRODUCER_TOOLING_READ_TOKEN: ${{ secrets.INFEROPS_TOOLING_READ_TOKEN }}
           PRODUCER_POLICY_COMMIT: ${{ steps.policy.outputs.sha }}
         run: |
           PRODUCER_WORKFLOW_BLOB="$(git -C source rev-parse HEAD:.github/workflows/producer-publish.yml)"
@@ -147,7 +146,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: factory-level/inferops
-          token: ${{ secrets.INFEROPS_TOOLING_READ_TOKEN }}
+          ssh-key: ${{ secrets.INFEROPS_POLICY_DEPLOY_KEY }}
           ref: ${{ needs.prepare.outputs.policy }}
           persist-credentials: false
           sparse-checkout: config/releases
@@ -156,7 +155,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: factory-level/inferops
-          token: ${{ secrets.INFEROPS_TOOLING_READ_TOKEN }}
+          ssh-key: ${{ secrets.INFEROPS_POLICY_DEPLOY_KEY }}
           ref: develop
           persist-credentials: false
           sparse-checkout: config/releases
@@ -182,7 +181,6 @@ jobs:
         id: preflight
         env:
           GH_TOKEN: ${{ github.token }}
-          PRODUCER_TOOLING_READ_TOKEN: ${{ secrets.INFEROPS_TOOLING_READ_TOKEN }}
           PRODUCER_POLICY_COMMIT: ${{ needs.prepare.outputs.policy }}
         run: node "source/$TOOLING/scripts/producer-publish.mjs" preflight "$COMPONENT" "source/$TEMPLATE"
 
@@ -224,7 +222,6 @@ jobs:
         id: publish
         env:
           GH_TOKEN: ${{ github.token }}
-          PRODUCER_TOOLING_READ_TOKEN: ${{ secrets.INFEROPS_TOOLING_READ_TOKEN }}
           GOOGLE_OAUTH_ACCESS_TOKEN: ${{ steps.auth.outputs.access_token }}
           PRODUCER_POLICY_COMMIT: ${{ needs.prepare.outputs.policy }}
         run: node "source/$TOOLING/scripts/producer-publish.mjs" publish "$COMPONENT" "source/$TEMPLATE" image-metadata/build.json
