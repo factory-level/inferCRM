@@ -406,13 +406,13 @@ describe("the producer workflows", () => {
 		expect(publishJob?.needs).toEqual([names.prepare, names.build]);
 	});
 
-	it("read the InferOps token only in the release environment", () => {
+	it("read the InferOps deploy key only in the release environment", () => {
 		const text = [verify, publish]
 			.map((value) => JSON.stringify(value))
 			.join("\n");
 		const readers = jobs
 			.filter(([, value]) =>
-				JSON.stringify(value).includes("INFEROPS_TOOLING_READ_TOKEN"),
+				JSON.stringify(value).includes("INFEROPS_POLICY_DEPLOY_KEY"),
 			)
 			.map(([name, value]) => [name, value.environment]);
 		expect(readers).toEqual([
