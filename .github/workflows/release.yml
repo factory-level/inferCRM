@@ -17,7 +17,7 @@ jobs:
   release-please:
     name: Release pull request, tag and notes
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 60
     steps:
       - uses: googleapis/release-please-action@v5
         id: release
@@ -61,8 +61,35 @@ jobs:
             number=$(gh pr list --base release --head main --state open --limit 1 --json number --jq '.[0].number')
           fi
 
+          head=$(gh pr view "$number" --json headRefOid --jq .headRefOid)
+          tagged=$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)
+          if [ "$head" != "$tagged" ]; then
+            echo "**[$tag]($url) is tagged but did not reach \`release\`: #$number is at $head, not the tagged $tagged. Merge the release by hand.**" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          for _ in $(seq 1 60); do
+            state=0
+            gh pr checks "$number" --required > /dev/null 2>&1 || state=$?
+            if [ "$state" -ne 1 ]; then
+              break
+            fi
+            sleep 10
+          done
+
+          if ! checks=$(gh pr checks "$number" --required --watch --fail-fast --interval 20 2>&1); then
+            {
+              echo "**[$tag]($url) is tagged but did not reach \`release\`: the required checks on #$number did not pass.**"
+              echo
+              echo "\`\`\`"
+              echo "$checks"
+              echo "\`\`\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
           for _ in 1 2 3 4 5; do
-            if out=$(gh pr merge "$number" --merge 2>&1); then
+            if out=$(gh pr merge "$number" --merge --match-head-commit "$tagged" 2>&1); then
               echo "Released [$tag]($url) and put it on \`release\` in #$number. It is live." >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
