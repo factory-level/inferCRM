@@ -481,6 +481,10 @@ describe("the producer workflows", () => {
 		expect(build).toContain("bun run producer parity");
 		expect(build).toContain("bun run producer image");
 		expect(build).toContain(
+			'tools/producer/load-oci-archive.sh "$RUNNER_TEMP/producer-handoff/payload" infercrm:verify',
+		);
+		expect(build).not.toContain("docker load");
+		expect(build).toContain(
 			`test "$DOCKERFILE" = ${PRODUCER.paths.dockerfile}`,
 		);
 		const steps = publish.jobs[names.build]?.steps ?? [];
