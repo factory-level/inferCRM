@@ -28,6 +28,12 @@ import {
 	inferevalModelCapture,
 	observedStep,
 } from "../agent/lib/infereval-model";
+import { stepReceipt, UNPRICED } from "../agent/lib/infereval-price";
+import {
+	perplexityCompletion,
+	requestAnswer,
+} from "../agent/lib/perplexity-api";
+import { SUBSCRIPTION_PROVIDER } from "../agent/lib/subscription-model";
 
 const COMPANY = "company-infereval-spec";
 const SPACE = "space-infereval-spec";
@@ -83,18 +89,24 @@ function install(
 
 function scriptedModel() {
 	const script = canonicalModelScript();
+	const { completion } = CANONICAL_WORKLOAD;
 	const usage = {
 		inputTokens: {
-			total: 10,
-			noCache: 10,
-			cacheRead: undefined,
-			cacheWrite: undefined,
+			total: completion.usage.input_tokens,
+			noCache: completion.usage.input_tokens,
+			cacheRead: completion.usage.cache_read_input_tokens,
+			cacheWrite: completion.usage.cache_creation_input_tokens,
 		},
-		outputTokens: { total: 5, text: 5, reasoning: undefined },
+		outputTokens: {
+			total: completion.usage.output_tokens,
+			text: completion.usage.output_tokens,
+			reasoning: undefined,
+		},
+		raw: completion.usage,
 	};
 	return {
 		specificationVersion: "v3" as const,
-		provider: "infereval.conformance",
+		provider: "gateway",
 		modelId: CANONICAL_WORKLOAD.id,
 		supportedUrls: {},
 		async doGenerate() {
@@ -119,6 +131,16 @@ function scriptedModel() {
 					raw: undefined,
 				},
 				usage,
+				response: { modelId: completion.answered.model },
+				providerMetadata: {
+					gateway: {
+						cost: String(completion.price.amount_usd),
+						routing: {
+							finalProvider: completion.answered.provider,
+							resolvedProviderApiModelId: completion.answered.model,
+						},
+					},
+				},
 				warnings: [],
 			};
 		},
@@ -206,8 +228,12 @@ async function runCanonicalTurn(sessionId: string) {
 	return second.text;
 }
 
+const realFetch = globalThis.fetch;
+
 afterEach(() => {
 	installInfereval(null);
+	globalThis.fetch = realFetch;
+	delete process.env.PERPLEXITY_API_KEY;
 });
 
 describe("InferEval capture settings", () => {
@@ -280,6 +306,31 @@ describe("InferEval capture settings", () => {
 	});
 });
 
+describe("InferEval price receipts", () => {
+	it("bills a gateway step at the gateway's reported cost", () => {
+		expect(stepReceipt("gateway", { gateway: { cost: "0.0042" } })).toEqual({
+			amount_usd: 0.0042,
+			source: "provider",
+			billing: "billed",
+		});
+	});
+
+	it("records the subscription as a plan with no per-call price", () => {
+		expect(stepReceipt(SUBSCRIPTION_PROVIDER, undefined)).toEqual({
+			amount_usd: null,
+			source: "unavailable",
+			billing: "plan_estimate",
+		});
+	});
+
+	it("records no price when the gateway reports no usable cost", () => {
+		expect(stepReceipt("gateway", undefined)).toEqual(UNPRICED);
+		expect(stepReceipt("gateway", { gateway: { cost: "n/a" } })).toEqual(
+			UNPRICED,
+		);
+	});
+});
+
 describe("InferEval capture mapping", () => {
 	it("records the canonical workload in the canonical sequence", async () => {
 		const events = install();
@@ -292,6 +343,36 @@ describe("InferEval capture mapping", () => {
 		expect(result.entrypoint).toBe("crm.chat");
 		expect(result.kinds).toContain("run.admitted");
 		expect(result.kinds).toContain("input.prepared");
+		expect(result.cost).toEqual({
+			usage: "reported",
+			price_source: "provider",
+		});
+		const responses = events.filter((event) => event.kind === "model.response");
+		expect(responses).toHaveLength(2);
+		for (const response of responses) {
+			expect(response.payload).toMatchObject({
+				answered_provider: CANONICAL_WORKLOAD.completion.answered.provider,
+				answered_model: CANONICAL_WORKLOAD.completion.answered.model,
+				price: {
+					amount_usd: CANONICAL_WORKLOAD.completion.price.amount_usd,
+					source: "provider",
+					billing: "billed",
+				},
+				usage_observation: {
+					status: "reported",
+					input_units: 12,
+					output_units: 8,
+					cache_read_units: 4,
+					cache_write_units: 6,
+					cache_write_1h_units: 4,
+				},
+			});
+		}
+		const request = events.find((event) => event.kind === "model.request");
+		expect(request?.payload).toMatchObject({
+			requested_provider: "gateway",
+			requested_model: CANONICAL_WORKLOAD.id,
+		});
 		const catalog = events.find((event) => event.kind === "catalog.offered");
 		expect(catalog?.payload.bound).toMatchObject({
 			truncated: false,
@@ -485,11 +566,38 @@ describe("InferEval capture mapping", () => {
 			{ data: { turnId: "turn-1", sequence: 0 } },
 			ctx,
 		);
-		const answer = await observeNestedModel(
+		process.env.PERPLEXITY_API_KEY = "pplx-infereval-spec";
+		const answered = (cost: { total_cost: number } | undefined) =>
+			Response.json({
+				model: "sonar",
+				usage: { prompt_tokens: 21, completion_tokens: 9, cost },
+				choices: [{ message: { content: CANONICAL_WORKLOAD.answer } }],
+			});
+		const replies = [answered({ total_cost: 0.0051 }), answered(undefined)];
+		globalThis.fetch = Object.assign(
+			async () => replies.shift() ?? Response.json({}),
+			{ preconnect: realFetch.preconnect },
+		);
+		const call = {
+			requested: { provider: "perplexity", model: "sonar" },
+			invoke: () => requestAnswer(CANONICAL_WORKLOAD.prompt, {}),
+			completion: perplexityCompletion,
+		};
+		const request = {
+			provider: "perplexity",
+			question: CANONICAL_WORKLOAD.prompt,
+		};
+		const priced = await observeNestedModel(
 			"session-nested",
 			"chat",
-			{ provider: "perplexity", question: CANONICAL_WORKLOAD.prompt },
-			async () => ({ ok: true, text: CANONICAL_WORKLOAD.answer }),
+			request,
+			call,
+		);
+		const unpriced = await observeNestedModel(
+			"session-nested",
+			"chat",
+			request,
+			call,
 		);
 		await hook["turn.completed"](
 			{ data: { turnId: "turn-1", sequence: 1 } },
@@ -497,10 +605,31 @@ describe("InferEval capture mapping", () => {
 		);
 		await flushInfereval();
 
-		expect(answer.text).toBe(CANONICAL_WORKLOAD.answer);
-		const request = events.find((event) => event.kind === "model.request");
-		expect(request?.payload.operation).toBe("chat");
-		expect(events.some((event) => event.kind === "model.response")).toBe(true);
+		expect(priced.outcome).toEqual({
+			ok: true,
+			data: { text: CANONICAL_WORKLOAD.answer, citations: [] },
+		});
+		expect(unpriced.outcome.ok).toBe(true);
+		const requests = events.filter((event) => event.kind === "model.request");
+		expect(requests[0]?.payload).toMatchObject({
+			operation: "chat",
+			requested_provider: "perplexity",
+			requested_model: "sonar",
+		});
+		const responses = events.filter((event) => event.kind === "model.response");
+		expect(responses.map((event) => event.payload.price)).toEqual([
+			{ amount_usd: 0.0051, source: "provider", billing: "billed" },
+			{ amount_usd: null, source: "unavailable" },
+		]);
+		expect(responses[0]?.payload).toMatchObject({
+			answered_provider: "perplexity",
+			answered_model: "sonar",
+			usage_observation: {
+				status: "reported",
+				input_units: 21,
+				output_units: 9,
+			},
+		});
 	});
 
 	it("records a direct task attempt with one terminal", async () => {

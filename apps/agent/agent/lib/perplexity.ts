@@ -1,32 +1,23 @@
 import { currentFocus } from "./focus";
 import { observeNestedModel } from "./infereval";
-
-const ENDPOINT = "https://api.perplexity.ai/chat/completions";
-const TIMEOUT_MS = 45_000;
-
-export type Answer = {
-	text: string;
-	citations: string[];
-};
-
-type Outcome<T> = { ok: true; data: T } | { ok: false; reason: string };
+import {
+	type Answer,
+	type AskOptions,
+	type Outcome,
+	perplexityCompletion,
+	requestAnswer,
+} from "./perplexity-api";
 
 export function perplexityEnabled(): boolean {
 	return Boolean(process.env.PERPLEXITY_API_KEY);
 }
 
-export type AskOptions = {
-	model?: "sonar" | "sonar-pro";
-	domains?: string[];
-	system?: string;
-};
-
-export function ask(
+export async function ask(
 	question: string,
 	options: AskOptions = {},
 ): Promise<Outcome<Answer>> {
 	const model = options.model ?? "sonar";
-	return observeNestedModel(
+	const reply = await observeNestedModel(
 		currentFocus().sessionId ?? undefined,
 		"chat",
 		{
@@ -36,71 +27,13 @@ export function ask(
 			question,
 			domains: options.domains,
 		},
-		() => requestAnswer(question, options),
+		{
+			requested: { provider: "perplexity", model },
+			invoke: () => requestAnswer(question, options),
+			completion: perplexityCompletion,
+		},
 	);
-}
-
-async function requestAnswer(
-	question: string,
-	options: AskOptions,
-): Promise<Outcome<Answer>> {
-	const apiKey = process.env.PERPLEXITY_API_KEY;
-	if (!apiKey) return { ok: false, reason: "No PERPLEXITY_API_KEY." };
-
-	const controller = new AbortController();
-	const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
-
-	try {
-		const response = await fetch(ENDPOINT, {
-			method: "POST",
-			headers: {
-				authorization: `Bearer ${apiKey}`,
-				"content-type": "application/json",
-			},
-			signal: controller.signal,
-			body: JSON.stringify({
-				model: options.model ?? "sonar",
-				messages: [
-					...(options.system
-						? [{ role: "system", content: options.system }]
-						: []),
-					{ role: "user", content: question },
-				],
-				search_domain_filter: options.domains,
-			}),
-		});
-
-		if (!response.ok) {
-			return { ok: false, reason: `HTTP ${response.status}` };
-		}
-
-		const body = (await response.json()) as {
-			choices?: { message?: { content?: string } }[];
-			citations?: string[];
-			search_results?: { url?: string }[];
-		};
-
-		const text = body.choices?.[0]?.message?.content?.trim() ?? "";
-		if (!text) return { ok: false, reason: "Empty answer." };
-
-		const citations =
-			body.citations ??
-			(body.search_results ?? []).flatMap((r) => (r.url ? [r.url] : []));
-
-		return { ok: true, data: { text, citations } };
-	} catch (error) {
-		const aborted = error instanceof Error && error.name === "AbortError";
-		return {
-			ok: false,
-			reason: aborted
-				? `Timed out after ${TIMEOUT_MS}ms.`
-				: error instanceof Error
-					? error.message
-					: String(error),
-		};
-	} finally {
-		clearTimeout(timer);
-	}
+	return reply.outcome;
 }
 
 export async function findProfileUrls(

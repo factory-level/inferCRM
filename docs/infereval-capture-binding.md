@@ -4,7 +4,7 @@ This document binds inferCRM's agents to `@inferlab/infereval-capture` (FAC-451 
 Phase 1 took the inventory. Phase 2 routes every site through the package.
 Capture is off by default and fails closed.
 
-The package is pinned to snapshot `5f880e316` of inferops branch `calv-io-n/infereval-capture-api`.
+The package is pinned to snapshot `acff0a456` of inferops branch `calv-io-n/infereval-capture-api`.
 `apps/agent/package.json` names it with a `file:` path until the package is published.
 The contract is `docs/agent/architecture/infereval-collection.md` on that branch, under "The final API".
 
@@ -18,6 +18,8 @@ The contract is `docs/agent/architecture/infereval-collection.md` on that branch
 | `apps/agent/agent/hooks/infereval.ts` | The Eve hook: lifecycle, input, tool calls, approvals, questions and delegation |
 | `apps/agent/agent/subagents/*/hooks/infereval.ts` | The same hook for the runner and builder subagents |
 | `apps/agent/agent/lib/infereval-model.ts` | Wraps the selected model at each step. Records `catalog.offered`, `model.request` and `model.response` or the failure at the provider call. |
+| `apps/agent/agent/lib/infereval-price.ts` | Price receipts and the model that answered, parsed from the AI Gateway's provider metadata |
+| `apps/agent/agent/lib/perplexity-api.ts` | The Perplexity request, its usage and cost, and its completion for capture |
 | `packages/validation/src/eve-stream.ts` `parseEveStepReference` | Parses Eve's step event at the boundary |
 
 ## Runtimes
@@ -115,6 +117,21 @@ Every hook observation has a key, so an at-least-once redelivery records once.
 | M1, M2, M3 | `agent.ts`, `agent_runner/agent.ts`, `agent_builder/agent.ts` select through `observedStep` when capture is on | `catalog.offered` (the offered tool schemas), `model.request` (`agent-step`), `model.response` with usage, or `native.event` `model.failed` |
 | M4 | `local-research.ts` calls `observeNestedModel` | `model.request` `structured-draft` and its response on the session's open run |
 | M5 | `perplexity.ts` `ask` calls `observeNestedModel` | `model.request` `chat` and its response on the session's open run |
+
+`research_person` and `find_contact_socials` put the Eve session in `focus`, so M4 and M5 join the calling session's run in every session kind.
+
+### Model cost
+
+Every `model.request` names the requested provider and model. Every `model.response` names the provider and model that answered, the usage, and a price receipt.
+
+| Model path | Answered | Usage | Price receipt |
+| --- | --- | --- | --- |
+| AI Gateway step (M1 to M3) | `providerMetadata.gateway.routing` (`finalProvider`, `resolvedProviderApiModelId`), then the response model id | The step's usage, with the 1-hour cache write from the provider's raw usage | `providerMetadata.gateway.cost`, the cost Eve already records as `costUsd`: `source: provider`, `billing: billed` |
+| AI Gateway step with no cost in its metadata | As above | As above | `source: unavailable` |
+| Local subscription (M1 to M4, development only) | The reply's `model` | The reply's OpenAI-compatible `usage` | `amount_usd: null`, `source: unavailable`, `billing: plan_estimate`. A subscription has no per-call price. |
+| Perplexity (M5) | The reply's `model` | The reply's `usage` | `usage.cost.total_cost`: `source: provider`, `billing: billed`. A reply without it is `source: unavailable`. |
+
+`source: unavailable` is used only in those three places. No inferCRM model call runs outside an Eve session, so the one-shot `Capture.model` path has no site here.
 | T1 to T4 | Hook `actions.requested`, `action.result` | `run.tool.called`, then `run.tool.result`, `run.tool.error` or `run.tool.denied` (status `rejected`) |
 | A1, A2 | Hook `input.requested`, `input.resolved` with kind `tool-approval` | `run.approval.requested`, `run.approval.answered` (`approved`, `declined`, `cancelled`, `expired`). An approval or a denial has `decided_by: { kind: "principal" }`. Eve does not say who answered, so there is no `principal_id`. A cancelled or ignored request has no `decided_by`. |
 | A3 and session limits | Hook `input.requested`, `input.resolved` | `native.event` `input.requested` and `input.resolved`. A question is not an approval. |
@@ -183,9 +200,9 @@ inferCRM is single-workspace (`WORKSPACE_ID = "workspace"`). The CRM workspace i
 
 | Test | What it proves |
 | --- | --- |
-| `apps/agent/test/infereval.spec.ts` | Settings parsing; the canonical workload through the real hook and model wrapper passes `assertConformance` (`agent`); hook redelivery records once; approvals and a denied call; a nested model call; a direct task attempt; off when unconfigured; nothing recorded when the policy read fails or answers off, and the business result is unchanged |
+| `apps/agent/test/infereval.spec.ts` | Settings parsing; the canonical workload through the real hook and model wrapper passes `assertConformance` (`agent`); hook redelivery records once; approvals and a denied call; provider-billed receipts, the answering model and the 1-hour cache split on the canonical workload; a Perplexity call with and without a reported cost; the subscription plan receipt; a direct task attempt; off when unconfigured; nothing recorded when the policy read fails or answers off, and the business result is unchanged |
 | `apps/agent/test/infereval-actions.integration.spec.ts` | Each `AgentAction` outcome against a real database with a stubbed Slack API: committed CRM activity, committed Slack post, delivery confirmed after the claim ended (same run, origin links), unknown delivery, a rejection recorded once as a linked `tool.error` when the hook also reports it, and a permission refusal as a linked `tool.denied` with no `tool.error` |
-| `apps/agent/test/infereval-conformance.integration.spec.ts` | The real entrypoint. It copies the agent tree and adds the canonical `conformance_lookup` tool. It serves the kit's scripted model on 127.0.0.1 through the existing local-subscription model path, and starts `eve dev`. It sends the canonical prompt to `POST /eve/v1/session`, reads the spool and passes `assertConformance` (`agent`). |
+| `apps/agent/test/infereval-conformance.integration.spec.ts` | The real entrypoint. It copies the agent tree and adds the canonical `conformance_lookup` tool. It serves the kit's scripted model on 127.0.0.1 through the existing local-subscription model path, and starts `eve dev`. It sends the canonical prompt to `POST /eve/v1/session`, reads the spool and passes `assertConformance` (`agent`, workload v2). Each response carries the reported usage, the answering model and the subscription plan receipt. |
 
 The integration test runs only with `CRM_INFEREVAL_CONFORMANCE=1`.
 It needs `DATABASE_URL` for a migrated database and Node 24 on `PATH` for Eve.

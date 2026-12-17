@@ -19,6 +19,8 @@ import {
 	CANONICAL_WORKLOAD,
 	canonicalModelScript,
 } from "@inferlab/infereval-capture/conformance";
+import { OperationalEventSchema } from "@inferlab/infereval-capture/shared";
+import { SUBSCRIPTION_PROVIDER } from "../agent/lib/subscription-model";
 
 const SECOND_MS = 1_000;
 const CONFORMANCE = {
@@ -146,7 +148,18 @@ describe.skipIf(!enabled)("InferEval conformance through the Eve agent", () => {
 									],
 								}
 							: { content: turn.text };
-					return Response.json({ choices: [{ message }] });
+					const { usage, answered } = CANONICAL_WORKLOAD.completion;
+					return Response.json({
+						model: answered.model,
+						usage: {
+							prompt_tokens: usage.input_tokens + usage.cache_read_input_tokens,
+							completion_tokens: usage.output_tokens,
+							prompt_tokens_details: {
+								cached_tokens: usage.cache_read_input_tokens,
+							},
+						},
+						choices: [{ message }],
+					});
 				},
 			});
 
@@ -249,6 +262,31 @@ describe.skipIf(!enabled)("InferEval conformance through the Eve agent", () => {
 			expect(result.app).toBe("infercrm");
 			expect(result.runtime).toBe("eve");
 			expect(result.entrypoint).toBe("crm.chat");
+			expect(result.cost).toEqual({
+				usage: "reported",
+				price_source: "unavailable",
+			});
+			const responses = events
+				.map((event) => OperationalEventSchema.parse(event))
+				.filter((event) => event.kind === "model.response");
+			expect(responses.length).toBeGreaterThan(1);
+			for (const response of responses) {
+				expect(response.payload).toMatchObject({
+					answered_provider: SUBSCRIPTION_PROVIDER,
+					answered_model: CANONICAL_WORKLOAD.completion.answered.model,
+					price: {
+						amount_usd: null,
+						source: "unavailable",
+						billing: "plan_estimate",
+					},
+					usage_observation: {
+						status: "reported",
+						input_units: 16,
+						output_units: 8,
+						cache_read_units: 4,
+					},
+				});
+			}
 		},
 		CONFORMANCE.turnMs + 30 * SECOND_MS,
 	);

@@ -3,6 +3,7 @@ import {
 	type CaptureRun,
 	type CaptureScope,
 	createCapture,
+	type ModelCompletion,
 	staticPolicy,
 } from "@inferlab/infereval-capture";
 import { createSpoolCollector } from "@inferlab/infereval-capture/node";
@@ -377,25 +378,37 @@ export type NestedModelRequest = {
 	domains?: string[];
 };
 
+export type NestedModelCall<T> = {
+	requested: { provider: string; model: string };
+	invoke: () => Promise<T>;
+	completion: (result: T) => ModelCompletion;
+};
+
 export async function observeNestedModel<T>(
 	sessionId: string | undefined,
 	operation: "structured-draft" | "chat",
 	request: NestedModelRequest,
-	invoke: () => Promise<T>,
-	output: (result: T) => unknown = (result) => result,
+	call: NestedModelCall<T>,
 ): Promise<T> {
 	const open = sessionId ? activeSessionRun(sessionId) : null;
 	const run = open ? await open.run.catch(() => null) : null;
-	if (!run?.recording) return invoke();
-	const observation = run.model(operation, request);
+	if (!run?.recording) return call.invoke();
+	const observation = run.model(operation, request, {
+		requested: call.requested,
+	});
+	let result: T;
 	try {
-		const result = await invoke();
-		observation.completed({ output: output(result) });
-		return result;
+		result = await call.invoke();
 	} catch (error) {
 		observation.failed(error);
 		throw error;
 	}
+	try {
+		observation.completed(call.completion(result));
+	} catch {
+		observation.completed();
+	}
+	return result;
 }
 
 export async function observeDirectTask<T>(

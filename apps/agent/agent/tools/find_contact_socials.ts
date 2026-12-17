@@ -10,8 +10,8 @@ export default defineTool({
 	inputSchema: z.object({
 		contactId: z.string(),
 	}),
-	async execute({ contactId }) {
-		focusOn({ contactId });
+	async execute({ contactId }, ctx) {
+		focusOn({ contactId, sessionId: ctx.session.id });
 
 		const person = await personForVerification(contactId);
 		if (!person) {

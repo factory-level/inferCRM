@@ -9,6 +9,11 @@ import {
 	inferevalBinding,
 	turnRun,
 } from "./infereval";
+import {
+	cacheWriteHourTokens,
+	stepAnswered,
+	stepReceipt,
+} from "./infereval-price";
 
 type WrappableModel = Parameters<typeof wrapLanguageModel>[0]["model"];
 type Middleware = Parameters<typeof wrapLanguageModel>[0]["middleware"];
@@ -17,6 +22,8 @@ type WrapGenerate = NonNullable<Middlewares["wrapGenerate"]>;
 type CallOptions = Parameters<WrapGenerate>[0]["params"];
 type GenerateResult = Awaited<ReturnType<WrapGenerate>>;
 type Usage = GenerateResult["usage"];
+type Metadata = GenerateResult["providerMetadata"];
+type ModelIdentity = { provider: string; modelId: string };
 
 function flatUsage(usage: Usage | undefined) {
 	if (!usage) return undefined;
@@ -25,6 +32,26 @@ function flatUsage(usage: Usage | undefined) {
 		outputTokens: usage.outputTokens.total,
 		cacheReadTokens: usage.inputTokens.cacheRead,
 		cacheWriteTokens: usage.inputTokens.cacheWrite,
+		cacheWrite1hTokens: cacheWriteHourTokens(usage.raw),
+	};
+}
+
+function completion(
+	model: ModelIdentity,
+	settled: {
+		output: unknown[];
+		usage: Usage | undefined;
+		finishReason: string;
+		responseModelId: string | undefined;
+		metadata: Metadata;
+	},
+) {
+	return {
+		output: settled.output,
+		usage: flatUsage(settled.usage),
+		finish_reason: settled.finishReason,
+		answered: stepAnswered(model, settled.responseModelId, settled.metadata),
+		price: stepReceipt(model.provider, settled.metadata),
 	};
 }
 
@@ -45,6 +72,7 @@ async function begin(
 	step: EveStepReference,
 	params: CallOptions,
 	mode: "generate" | "stream",
+	model: ModelIdentity,
 ): Promise<ModelObservation | null> {
 	try {
 		const run = await turnRun(ctx, step.turnId, "observed")?.run;
@@ -58,7 +86,10 @@ async function begin(
 				prompt: params.prompt,
 				tool_choice: params.toolChoice,
 			},
-			{ key: `model:${step.stepIndex}` },
+			{
+				key: `model:${step.stepIndex}`,
+				requested: { provider: model.provider, model: model.modelId },
+			},
 		);
 	} catch {
 		return null;
@@ -70,15 +101,19 @@ function observedMiddleware(
 	step: EveStepReference,
 ): Middlewares {
 	return {
-		async wrapGenerate({ doGenerate, params }) {
-			const observation = await begin(ctx, step, params, "generate");
+		async wrapGenerate({ doGenerate, params, model }) {
+			const observation = await begin(ctx, step, params, "generate", model);
 			try {
 				const result = await doGenerate();
-				observation?.completed({
-					output: result.content,
-					usage: flatUsage(result.usage),
-					finish_reason: result.finishReason.unified,
-				});
+				observation?.completed(
+					completion(model, {
+						output: result.content,
+						usage: result.usage,
+						finishReason: result.finishReason.unified,
+						responseModelId: result.response?.modelId,
+						metadata: result.providerMetadata,
+					}),
+				);
 				return result;
 			} catch (error) {
 				observation?.failed(error);
@@ -86,8 +121,8 @@ function observedMiddleware(
 			}
 		},
 
-		async wrapStream({ doStream, params }) {
-			const observation = await begin(ctx, step, params, "stream");
+		async wrapStream({ doStream, params, model }) {
+			const observation = await begin(ctx, step, params, "stream", model);
 			let result: Awaited<ReturnType<typeof doStream>>;
 			try {
 				result = await doStream();
@@ -98,6 +133,7 @@ function observedMiddleware(
 			if (!observation) return result;
 			const calls: unknown[] = [];
 			let text = "";
+			let responseModelId: string | undefined;
 			let settled = false;
 			const settle = (record: () => void) => {
 				if (settled) return;
@@ -110,20 +146,27 @@ function observedMiddleware(
 					new TransformStream({
 						transform(part, controller) {
 							if (part.type === "text-delta") text += part.delta;
+							if (part.type === "response-metadata") {
+								responseModelId = part.modelId ?? responseModelId;
+							}
 							if (part.type === "tool-call") calls.push(part);
 							if (part.type === "error") {
 								settle(() => observation.failed(part.error));
 							}
 							if (part.type === "finish") {
 								settle(() =>
-									observation.completed({
-										output: [
-											...(text ? [{ type: "text", text }] : []),
-											...calls,
-										],
-										usage: flatUsage(part.usage),
-										finish_reason: part.finishReason.unified,
-									}),
+									observation.completed(
+										completion(model, {
+											output: [
+												...(text ? [{ type: "text", text }] : []),
+												...calls,
+											],
+											usage: part.usage,
+											finishReason: part.finishReason.unified,
+											responseModelId,
+											metadata: part.providerMetadata,
+										}),
+									),
 								);
 							}
 							controller.enqueue(part);
