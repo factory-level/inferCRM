@@ -1,3 +1,6 @@
+import { currentFocus } from "./focus";
+import { observeNestedModel } from "./infereval";
+
 const ENDPOINT = "https://api.perplexity.ai/chat/completions";
 const TIMEOUT_MS = 45_000;
 
@@ -18,9 +21,28 @@ export type AskOptions = {
 	system?: string;
 };
 
-export async function ask(
+export function ask(
 	question: string,
 	options: AskOptions = {},
+): Promise<Outcome<Answer>> {
+	const model = options.model ?? "sonar";
+	return observeNestedModel(
+		currentFocus().sessionId ?? undefined,
+		"chat",
+		{
+			provider: "perplexity",
+			model,
+			system: options.system,
+			question,
+			domains: options.domains,
+		},
+		() => requestAnswer(question, options),
+	);
+}
+
+async function requestAnswer(
+	question: string,
+	options: AskOptions,
 ): Promise<Outcome<Answer>> {
 	const apiKey = process.env.PERPLEXITY_API_KEY;
 	if (!apiKey) return { ok: false, reason: "No PERPLEXITY_API_KEY." };

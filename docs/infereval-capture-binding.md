@@ -1,27 +1,24 @@
 # InferEval capture binding
 
-This document binds inferCRM's agents to `@inferlab/infereval-capture`.
-It is phase 1 of the FAC-451 follow-up. Phase 1 changes no code.
-Phase 2 installs the package after it is published.
+This document binds inferCRM's agents to `@inferlab/infereval-capture` (FAC-451 follow-up).
+Phase 1 took the inventory. Phase 2 routes every site through the package.
+Capture is off by default and fails closed.
 
-The package source is read from the inferops worktree `infereval-capture-adapter`.
-That worktree is at develop `5237751b6` with uncommitted adapter work.
-The contract is `docs/agent/architecture/infereval-collection.md` in that worktree.
-The inferCRM baseline is `main` at `a7942c5`.
+The package is pinned to snapshot `c99b0fa6c` of inferops branch `calv-io-n/infereval-capture-api`.
+`apps/agent/package.json` names it with a `file:` path until the package is published.
+The contract is `docs/agent/architecture/infereval-collection.md` on that branch, under "The final API".
 
-## What the package gives
+## Code
 
-| Part | Export | Use in inferCRM |
-| --- | --- | --- |
-| Port | `createCaptureAdapter({ app: "infercrm", runtime: "eve" })` | One `CapturePort`, bound once |
-| Source | `port.source(scope, entrypoint, native)` | One prepared source for each run |
-| Epoch | `port.run(source, runId, missing)` | One `CaptureSession`; `emit` and `seal` |
-| Model call | `port.model(source, operation, request, invoke)` | Model calls that inferCRM itself invokes |
-| Worker attempt | `port.attempt(ctx, entrypoint, runId, native)` | A leased task attempt with one terminal |
-| PolicyPort | `configureCapturePolicy(reader)` | `readPolicy(scope, app)` gives `{ mode, revision }` |
-| SinkPort | `createCaptureCollector(config, makeSink)` and `configureOperationalCollection` | Where the events go |
-
-The package has no `tool` call. A tool call is a set of `emit` calls on the epoch.
+| File | Role |
+| --- | --- |
+| `apps/agent/agent/lib/infereval-config.ts` | `INFEREVAL` constants and the Zod schema of the operator file. `readInferevalSettings` parses it once. |
+| `apps/agent/agent/lib/infereval.ts` | The composition root and the run registry. `bootInfereval` binds both ports once. `turnRun` opens one `CaptureRun` for each Eve turn. `observeDirectTask` and `observeNestedModel` cover the sites outside the Eve loop. |
+| `apps/agent/agent/instrumentation/infereval.ts` | Calls `bootInfereval` in Eve's instrumentation `setup`, before the server loads. Flushes on `flush` and `shutdown`. |
+| `apps/agent/agent/hooks/infereval.ts` | The Eve hook: lifecycle, input, tool calls, approvals, questions and delegation |
+| `apps/agent/agent/subagents/*/hooks/infereval.ts` | The same hook for the runner and builder subagents |
+| `apps/agent/agent/lib/infereval-model.ts` | Wraps the selected model at each step. Records `catalog.offered`, `model.request` and `model.response` or the failure at the provider call. |
+| `packages/validation/src/eve-stream.ts` `parseEveStepReference` | Parses Eve's step event at the boundary |
 
 ## Runtimes
 
@@ -100,70 +97,56 @@ It also changes task, builder and run ownership logic that is not capture.
 
 ## Adapter mapping
 
-The Eve sites use `defineInstrumentation` from `eve/instrumentation`.
-Its lifecycle events are `model.call.*`, `step.attempt.*`, `action.*`, `tool.call.*`, `input.*`, `turn.*` and `session.*`.
-A start event and its end event share an `idempotencyKey`.
-`ctx.state` survives durable suspension.
-Instrumentation is the right seam because Eve, not inferCRM, invokes the model.
-`hooks/audit.ts` stays separate. Hooks are at-least-once, and a retried step emits new event IDs.
+Each Eve turn is one `CaptureRun`: `capture.session(source, { runId: "<session id>:<turn id>", episodeId })`.
+The hook and the model wrapper share the run through a process registry.
+The first of them to see a turn opens its run.
+A run first seen after its turn started opens with `resumed`. Its first event is then `run.resumed`.
+Every hook observation has a key, so an at-least-once redelivery records once.
 
-| Site | Adapter call | Events |
+| Site | Code | Events |
 | --- | --- | --- |
-| L1 | None | Intent only. The contract does not count queue admission as execution. |
-| L2 + L4 | `port.source(scope, "crm.task.research", native)`, then `port.run(source, runId)` at session start | `run.admitted` with the task kind, reason and attempt number |
-| L3 | `port.attempt({ scope, jobId: task.id }, "crm.task.direct", attemptId, native)` | `run.admitted`, `native.event`, one `run.terminal`, `capture.seal`. No model events. |
-| L6 | The same epoch | `run.terminal` (`completed`, `failed`, `cancelled`, `waiting`), then `capture.seal` |
-| L7 | `port.source(scope, "crm.agent-run", native)` | `run.admitted` at `dispatchAgentRun`, `run.terminal` from `finishRun`, `failRun` or `cancelRun` |
-| L8 | `port.source(scope, "crm.builder", native)` | `input.prepared`, `run.terminal` |
-| L9 | `port.source(scope, "crm.chat", native)` | `input.prepared`, `run.terminal` |
-| L10 | The run's epoch | `cancellation.requested`, then `cancellation.observed` on `turn.cancelled` |
-| M1, M2, M3 | `session.emit` from `model.call.started`, `model.call.completed` and `model.call.failed`. `port.model` does not fit (gap G1). | `catalog.offered`, `model.request`, `model.response`, or `native.event` `model.failed` |
-| M4 | `port.model(source, "structured-draft", request, invoke)` | One nested model epoch with `origin_run_id` |
-| M5 | `port.model(source, ?, request, invoke)`. No operation fits (gap G3). | One nested model epoch |
-| T1 to T4 | `session.emit` from `action.started`, `action.completed` and `action.failed` | `tool.requested`, `tool.dispatched`, `tool.result` or `tool.error` with Eve's call ID as `call_id` |
-| `AgentAction` writes | `session.emit` | `action.committed`, or `action.unknown` when the write outcome is unknown |
-| A1, A2 | `session.emit` from `input.requested` and `input.resolved` | `approval.requested`, `approval.decided`; `tool.denied` on denial |
-| A3 | `session.emit` | `approval.requested` with `payload.type: question`, `approval.decided` |
-| Subagent call | `session.emit` on the parent | `delegation.started`, `delegation.result`. The child epoch carries `parent_call_id`. |
+| L1 | None | Intent only. Queue admission is not execution. |
+| L2, L4 | `dispatch.ts` `taskAuth` adds `taskId` and `taskAttempt` to the session attributes. The hook reads them. | `run.admitted` at `turn.started`. Entrypoint `crm.task.research`, episode the task ID. |
+| L3 | `dispatch.ts` `runDirect` calls `observeDirectTask` | `run.admitted`, one `run.terminal` (`completed` or `failed`), `capture.seal`. Run `<task id>:<attempt>`. |
+| L5 | No events of its own | The triggers start L4, L7 and L8. |
+| L6, L7, L8, L9 | Hook `turn.completed`, `turn.failed`, `turn.cancelled` | `run.terminal`, then `capture.seal`. Entrypoints `crm.agent-run`, `crm.builder`, `crm.chat`. |
+| L10 | Hook `turn.cancelled` | `cancellation.observed`, then `run.terminal` `cancelled` |
+| Input | Hook `message.received` | `input.prepared` |
+| M1, M2, M3 | `agent.ts`, `agent_runner/agent.ts`, `agent_builder/agent.ts` select through `observedStep` when capture is on | `catalog.offered` (the offered tool schemas), `model.request` (`agent-step`), `model.response` with usage, or `native.event` `model.failed` |
+| M4 | `local-research.ts` calls `observeNestedModel` | `model.request` `structured-draft` and its response on the session's open run |
+| M5 | `perplexity.ts` `ask` calls `observeNestedModel` | `model.request` `chat` and its response on the session's open run |
+| T1 to T4 | Hook `actions.requested`, `action.result` | `run.tool.called`, then `run.tool.result`, `run.tool.error` or `run.tool.denied` (status `rejected`) |
+| A1, A2 | Hook `input.requested`, `input.resolved` with kind `tool-approval` | `run.approval.requested`, `run.approval.answered` (`approved`, `declined`, `cancelled`, `expired`) |
+| A3 and session limits | Hook `input.requested`, `input.resolved` | `native.event` `input.requested` and `input.resolved`. A question is not an approval. |
+| Subagent call | Hook `actions.requested` with kind `subagent-call` | `run.delegate` records `delegation.started`. The child run takes the parent claim. `delegation.result` records the child's result. |
 
-Episode and run identity:
-
-| Lane | `episode_id` | `run_id` |
-| --- | --- | --- |
-| Research task | `AgentTask.id` | `<task id>:<attempt>` |
-| Direct task | `AgentTask.id` | `<task id>:<attempt>` |
-| Deployed run | `AgentRun.id` | `<run id>:<eve turn id>` |
-| Builder | `AgentConversation.id` | `<submission id>` |
-| Rep chat | Eve session ID | `<session id>:<turn id>` |
-
-No central UUID replaces a native ID. Eve session, turn and step IDs go in `source.native`.
+`AgentAction` rows have no separate events. A run's side effects reach InferEval as the tool results of the tools that write them.
 
 ## Ports
 
-Both ports are installed once, in `apps/agent/agent/instrumentation/infereval.ts`.
-Eve awaits instrumentation `setup` before it loads the server entry.
-The file binds the PolicyPort and the SinkPort and exports the `defineInstrumentation` handlers.
-A missing or invalid configuration leaves both unbound. Capture is then off.
-`createCaptureAdapter` fails closed with `policy-unbound` when no reader is bound.
-The API binds nothing because the API runs no agent work.
+`bootInfereval` reads `CRM_INFEREVAL_CONFIG` once and binds both ports:
 
-### PolicyPort
+```ts
+createCapture({
+  app: "infercrm",
+  runtime: "eve",
+  collector: createSpoolCollector({ ...limits, directory, payload: mode, revision, scopes }),
+  policy: staticPolicy({ revision, apps: { infercrm: mode } }),
+});
+```
 
-`readPolicy(scope, app)` reads one operator file, given by `CRM_INFEREVAL_CONFIG`.
-The file is JSON. It is parsed once at startup with Zod in `packages/validation/src/infereval-capture-config.ts`.
-It holds `mode` (`off`, `metadata` or `filtered`), `revision`, the scope allowlist and the sink limits.
-The variable is documented in `.env.example`. The API does not read it, so `env.validation.ts` does not change.
-The default is no file. No file means `off`.
+- **PolicyPort**: `staticPolicy` from the operator file. Every read still runs behind the package guard.
+  `remotePolicy` replaces it when InferOps serves `GET /evaluation/capture-policy`.
+- **SinkPort**: the `./node` spool, a private (0700) directory from the same file.
+  The scope allowlist is this instance's company and Space only.
+- **Off**: no variable, an unreadable or invalid file, `enabled: false`, or no `INFERLAB_TENANT_ID`.
+  Each case binds nothing, logs the reason (except unset) and changes no agent behaviour.
+  Model selection then stays exactly as it was.
+- **On**: the agents select a live model object at every step, so the wrapper can see the provider call.
+  A gateway model ID becomes `gateway(id)` from `ai`.
 
-InferOps stores `evaluation.capture` for inferCRM but inferCRM cannot read it (gap G5).
-The file is the authority until InferOps exposes that read.
-
-### SinkPort
-
-Local and container installs use a filesystem spool: one private absolute directory from the same file.
-The spool must match the format that `bun run infereval:collection inspect` reads in inferops.
-Vercel functions have no durable filesystem. They need a remote sink (gap G4).
-Until that sink exists, capture stays off on Vercel.
+The file is documented in `.env.example`. The API does not read it, so `env.validation.ts` does not change.
+`turbo.json` passes the variable through.
 
 ## Scope identity
 
@@ -171,8 +154,8 @@ Until that sink exists, capture stays off on Vercel.
 | --- | --- | --- |
 | `central.company_id` | `INFERLAB_TENANT_ID` | Set by the InferOps provisioner. Absent means no capture: the source is unmapped and the collector refuses it. |
 | `central.space_id` | `INFEROPS_SPACE_ID` | Set by the InferOps launcher. Absent means no Space in the source and no match in a Space allowlist. |
-| `central.principal_id` | The InferOps user ID from the CRM `account` row with `providerId: "inferops"` and `accountId: "<issuer>|<user id>"` | Only for a session whose Eve principal is a CRM user (L8, L9, a manual run in L7). A CRM user with no InferOps account gives no principal. |
-| No principal | Eve app principal `eve:app` (L2 to L7 scheduled work) | `central.principal_id` stays empty. `native.principal` is `eve:app`. |
+| `central.principal_id` | The InferOps user ID from the CRM `account` row with `providerId: "inferops"` and `accountId: "<issuer>|<user id>"` | Only for a session whose Eve principal is a CRM user (L8, L9, a manual run in L7). A CRM user with no InferOps account gives no principal. The lookup is cached for 5 minutes. |
+| No principal | Eve app principal `eve:app` (L2 to L7 scheduled work) | `central.principal_id` stays empty: the principal is unmapped, not invented. `native.principal_id` is `eve:app`. |
 | `central.mapping` | | Always `partial`. inferCRM verifies no central grant. |
 | `central.admitted_scopes` | | Always empty |
 | `source.app` | | `infercrm`, from the binding. Never from a request. |
@@ -182,29 +165,28 @@ The `CaptureScope` passed to the port is `{ tenantId, spaceId?, principal? }` bu
 inferCRM has no `authorization.grantsVersion`, so the source has no grant basis.
 inferCRM is single-workspace (`WORKSPACE_ID = "workspace"`). The CRM workspace is not a Space.
 
-## Gaps
+## Tests
 
-| # | Gap | Effect on inferCRM | Request to the package |
-| --- | --- | --- | --- |
-| G1 | `port.model` wraps an `invoke`. Eve invokes the model, and inferCRM sees only start and end callbacks. | M1 to M3 cannot use `port.model`. Each app that runs on a framework builds model events by hand. | An observe form: `modelStarted(session, request)` returns a handle with `completed(result)` and `failed(error)`. It emits the same events as `model`. |
-| G2 | No tool call API | Each app builds `tool.*` events by hand. The event order drifts between apps. | `tool(session, call)` with `requested`, `dispatched`, `result`, `error` and `denied` |
-| G3 | `operation` is `structured-draft`, `classification` or `embedding` | An agent step and a search-answer model (M5) have no operation | Add `agent-step` and `chat`, or accept a free string |
-| G4 | No sink ships in the package | Each app writes its own filesystem sink, so the spool format drifts. Vercel has no sink. | Ship the filesystem sink (Node and Bun) and an HTTP ingest sink |
-| G5 | No read of the effective `evaluation.capture` setting for a sibling app | inferCRM needs a local operator file as its policy | An InferOps endpoint, or a documented PolicyPort, for sibling apps |
-| G6 | `CaptureSession` lives in memory. Eve resumes a turn in another invocation after durable suspension. | One logical run becomes several epochs. Sequence restarts in each. | Confirm that each resume opens a new epoch with `run.resumed`, and give the link to the prior seal for a caller that holds no session |
-| G7 | No duplicate key. Eve hooks are at-least-once, and a retried step emits new event IDs. | Retries give duplicate observations | Accept a native idempotency key in `correlation`, or say that the reader dedupes on `native` |
-| G8 | `centralCaptureSource` reads `BasisAuth`, which is the inferops `AuthContext` shape | Works with `{ tenantId, spaceId, principal }`. Nothing else applies. | None. Record that the shape is the contract. |
-| G9 | The shared fixture | The conformance test needs the canonical event sequence for one fixed workload | The coordinator gives the fixture |
+| Test | What it proves |
+| --- | --- |
+| `apps/agent/test/infereval.spec.ts` | Settings parsing; the canonical workload through the real hook and model wrapper passes `assertConformance` (`agent`); hook redelivery records once; approvals and a denied call; a nested model call; a direct task attempt; off when unconfigured; nothing recorded when the policy read fails or answers off, and the business result is unchanged |
+| `apps/agent/test/infereval-conformance.integration.spec.ts` | The real entrypoint. It copies the agent tree and adds the canonical `conformance_lookup` tool. It serves the kit's scripted model on 127.0.0.1 through the existing local-subscription model path, and starts `eve dev`. It sends the canonical prompt to `POST /eve/v1/session`, reads the spool and passes `assertConformance` (`agent`). |
 
-## Phase 2 plan
+The integration test runs only with `CRM_INFEREVAL_CONFORMANCE=1`.
+It needs `DATABASE_URL` for a migrated database and Node 24 on `PATH` for Eve.
 
-1. Add `@inferlab/infereval-capture` to `apps/agent/package.json` from GitHub Packages.
-2. Add `packages/validation/src/infereval-capture-config.ts` and the `CRM_INFEREVAL_CONFIG` note in `.env.example`.
-3. Add `apps/agent/agent/lib/infereval-config.ts` for the limits, after the `dispatch-config.ts` pattern.
-4. Add `apps/agent/agent/instrumentation/infereval.ts`: bind both ports in `setup`, and map the Eve events in the table above.
-5. Wrap M4 and M5 with `port.model`. Add the admission and terminal events in L2 to L10.
-6. Add the conformance test: one fixed workload through the real Eve entrypoint with a fake model. Validate each event against `operational-event.v1` and compare the sequence to the shared fixture.
-7. Delete bespoke capture. `main` has none. The coordinator decides about `calv-io-n/infereval-collection`.
+```bash
+CRM_INFEREVAL_CONFORMANCE=1 DATABASE_URL=<migrated throwaway database> \
+  bun test apps/agent/test/infereval-conformance.integration.spec.ts
+```
+
+## Limits
+
+- The run registry lives in one process. A child subagent run gets its parent claim only when the parent's hook ran in the same process first.
+- The model wrapper can open a run before the hook does. Eve's model resolver has no session parent, so such a child run has no parent claim.
+- `cancellation.requested` is not recorded. The cancel route knows the run, not the Eve turn.
+- Vercel functions have no durable spool directory. Capture there needs `httpSink`, which is not bound.
+- `remotePolicy` waits for the InferOps endpoint.
 
 ## Coordinator decisions (2026-12-17)
 
