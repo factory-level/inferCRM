@@ -4,9 +4,14 @@ This document binds inferCRM's agents to `@inferlab/infereval-capture` (FAC-451 
 Phase 1 took the inventory. Phase 2 routes every site through the package.
 Capture is off by default and fails closed.
 
-The package is pinned to snapshot `acff0a456` of inferops branch `calv-io-n/infereval-capture-api`.
-`apps/agent/package.json` names it with a `file:` path until the package is published.
-The contract is `docs/agent/architecture/infereval-collection.md` on that branch, under "The final API".
+The package is `@factory-level/infereval-capture` 0.1.0 from GitHub Packages, built from inferops `develop` at `90c7a135f`.
+`apps/agent/package.json` installs it under the alias `@inferlab/infereval-capture`.
+
+## Installing the package
+
+The package is private. Every install needs a GitHub token with `read:packages` and access to the `factory-level` package.
+`docs/setup.md`, section Package access, has the local, CI, Docker and Vercel setup.
+`bun run registry:check` names the missing part. CI and the Docker build run it before `bun install`.
 
 ## Code
 
