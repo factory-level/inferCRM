@@ -6,7 +6,7 @@
 			"dependsOn": ["^build"],
 			"inputs": ["$TURBO_DEFAULT$", ".env*"],
 			"outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"],
-			"env": ["NEXT_PUBLIC_API_URL", "NEXT_PUBLIC_AUTH_URL"],
+			"env": ["$TURBO_EXTENDS$", "NEXT_PUBLIC_AUTH_URL"],
 			"passThroughEnv": [
 				"AGENT_BRIDGE_SECRET",
 				"AGENT_URL",
@@ -14,6 +14,7 @@
 				"AUTH_TRUSTED_ORIGINS",
 				"BETTER_AUTH_SECRET",
 				"BETTER_AUTH_URL",
+				"CRM_LOCAL_DEV",
 				"DATABASE_URL",
 				"IS_MARKETING"
 			]
@@ -37,6 +38,7 @@
 				"AUTH_TRUSTED_ORIGINS",
 				"BETTER_AUTH_SECRET",
 				"BETTER_AUTH_URL",
+				"CRM_LOCAL_DEV",
 				"DATABASE_URL",
 				"IS_MARKETING",
 				"NEXT_PUBLIC_API_URL",

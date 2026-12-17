@@ -8,6 +8,7 @@ import {
 	type RecordSource,
 } from "@crm/db";
 import type { FieldDefinitionWithOptions } from "@crm/db/fields";
+import { STAGE_SELECT } from "@crm/db/pipeline";
 import {
 	ConflictException,
 	Injectable,
@@ -205,7 +206,7 @@ export class ContactsService {
 							select: {
 								id: true,
 								name: true,
-								stage: true,
+								stage: { select: STAGE_SELECT },
 								amount: true,
 								currency: true,
 								expectedCloseDate: true,
@@ -684,7 +685,7 @@ export class ContactsService {
 		const queued = await this.agent.contactCreated(
 			id,
 			contact.linkedinUrl && !contact.imageUrl
-				? "A rep asked for a fresh look — they have a LinkedIn profile on file but no picture"
+				? "A rep asked for a fresh look. They have a LinkedIn profile on file but no picture"
 				: "A rep asked for a fresh look",
 			true,
 		);

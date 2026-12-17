@@ -1,5 +1,3 @@
-import type { Metadata } from "next";
-import { Suspense } from "react";
 import {
 	PageShell,
 	PageShellActions,
@@ -9,37 +7,47 @@ import {
 	PageShellHeading,
 	PageShellLoading,
 	PageShellTitle,
-} from "@/components/page-shell";
+} from "@crm/ui/components/page-shell";
+import type { Metadata } from "next";
+import { Suspense } from "react";
 import { requireSession } from "@/lib/session";
 import { HydrateClient } from "@/lib/trpc/hydrate";
 import { getServerQueryClient, getServerTrpc } from "@/lib/trpc/server";
 import { companiesSearchParams } from "./companies-search-params";
 import { CompaniesTable } from "./companies-table";
 import { CreateCompanySheet } from "./create-company-sheet";
+import {
+	ImportCompaniesLink,
+	ImportCompaniesLinkFallback,
+} from "./import-companies-link";
 
 export const metadata: Metadata = {
-	title: "Companies",
+	title: "Customers",
 };
 
 export default function CompaniesPage({
+	params,
 	searchParams,
 }: PageProps<"/[slug]/companies">) {
 	return (
 		<PageShell className="min-h-0">
 			<PageShellHeader>
 				<PageShellHeading>
-					<PageShellTitle>Companies</PageShellTitle>
+					<PageShellTitle>Customers</PageShellTitle>
 					<PageShellDescription>
 						Every account in the pipeline.
 					</PageShellDescription>
 				</PageShellHeading>
 				<PageShellActions>
+					<Suspense fallback={<ImportCompaniesLinkFallback />}>
+						<ImportCompaniesLink params={params} />
+					</Suspense>
 					<CreateCompanySheet />
 				</PageShellActions>
 			</PageShellHeader>
 
 			<PageShellContent className="min-h-0">
-				<Suspense fallback={<PageShellLoading />}>
+				<Suspense fallback={<PageShellLoading shape="table" />}>
 					<Companies searchParams={searchParams} />
 				</Suspense>
 			</PageShellContent>

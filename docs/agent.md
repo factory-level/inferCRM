@@ -113,3 +113,13 @@ The headings below preserve existing repository links. Read the canonical page f
 ## Tests
 
 [Read the canonical reference](https://github.com/factory-level/inferops/blob/develop/docs/agent/architecture/infercrm/agent.md).
+
+
+## Local InferLab suite
+
+`bun run dev suite` from InferOps starts a separate loopback Eve process for each CRM database.
+CRM chat, agent building, and deployed agent turns run through the host subscription gateway
+rather than Vercel AI Gateway. Local conversation routes retain central relationship grants,
+conversation ownership and the owner/admin management requirement for builder changes. The keyless local research tool searches public encyclopedia
+sources and attaches source links. It does not replace Sonar's open-web coverage or discover
+LinkedIn profiles. The hosted model and research configuration is unchanged.

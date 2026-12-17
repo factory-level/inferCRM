@@ -1,3 +1,11 @@
+import {
+	customerContactGroupInput,
+	customerContactLinkInput,
+	customerContactLinkOutput,
+	customerContactSectionsOutput,
+	customerContactUnlinkInput,
+	customerContactUnlinkOutput,
+} from "@crm/validation/customer-contacts";
 import { Inject } from "@nestjs/common";
 import {
 	Ctx,
@@ -20,6 +28,8 @@ import {
 	companyDetailOutput,
 	companyEnrichOutput,
 	companyIdInput,
+	companyImportInput,
+	companyImportOutput,
 	companyListInput,
 	companyListOutput,
 	companyOptionOutput,
@@ -31,12 +41,15 @@ import {
 	setPrimaryContactInput,
 } from "./companies.contracts";
 import { CompaniesService } from "./companies.service";
+import { CustomerContactsService } from "./customer-contacts.service";
 
 @Router({ alias: "companies" })
 @UseMiddlewares(AuthMiddleware)
 export class CompaniesRouter {
 	constructor(
 		@Inject(CompaniesService) private readonly companies: CompaniesService,
+		@Inject(CustomerContactsService)
+		private readonly customerContacts: CustomerContactsService,
 	) {}
 
 	@Query({
@@ -73,6 +86,15 @@ export class CompaniesRouter {
 	})
 	async create(@Input() input: z.infer<typeof companyCreateInput>) {
 		return this.companies.create(input);
+	}
+
+	@Mutation({
+		input: companyImportInput,
+		output: companyImportOutput,
+		meta: restMeta("POST", "/companies/import", ["Companies"]),
+	})
+	async import(@Input() input: z.infer<typeof companyImportInput>) {
+		return this.companies.import(input);
 	}
 
 	@Mutation({
@@ -185,5 +207,51 @@ export class CompaniesRouter {
 		@Input() input: z.infer<typeof setPrimaryContactInput>,
 	) {
 		return this.companies.setPrimaryContact(input.companyId, input.contactId);
+	}
+
+	@Query({
+		input: companyIdInput,
+		output: customerContactSectionsOutput,
+		meta: restMeta("GET", "/companies/{id}/contacts", ["Companies"]),
+	})
+	async contacts(@Input("id") id: string) {
+		return this.customerContacts.sections(id);
+	}
+
+	@Mutation({
+		input: customerContactLinkInput,
+		output: customerContactLinkOutput,
+		meta: restMeta("POST", "/companies/{companyId}/contacts", ["Companies"]),
+	})
+	async linkContact(@Input() input: z.infer<typeof customerContactLinkInput>) {
+		return this.customerContacts.link(input);
+	}
+
+	@Mutation({
+		input: customerContactGroupInput,
+		output: customerContactLinkOutput,
+		meta: restMeta(
+			"POST",
+			"/companies/{companyId}/contacts/{contactId}/group",
+			["Companies"],
+		),
+	})
+	async setContactGroup(
+		@Input() input: z.infer<typeof customerContactGroupInput>,
+	) {
+		return this.customerContacts.setGroup(input);
+	}
+
+	@Mutation({
+		input: customerContactUnlinkInput,
+		output: customerContactUnlinkOutput,
+		meta: restMeta("DELETE", "/companies/{companyId}/contacts/{contactId}", [
+			"Companies",
+		]),
+	})
+	async unlinkContact(
+		@Input() input: z.infer<typeof customerContactUnlinkInput>,
+	) {
+		return this.customerContacts.unlink(input);
 	}
 }

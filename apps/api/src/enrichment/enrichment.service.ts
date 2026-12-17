@@ -1,4 +1,5 @@
 import type { Db, Prisma } from "@crm/db";
+import { ENRICHMENT_KINDS } from "@crm/db/agent-tasks";
 import { ENRICHMENT_PAGE, pageSize } from "@crm/validation/enrichment-queue";
 import { Injectable } from "@nestjs/common";
 import { InjectDatabase } from "../database/database.constants";
@@ -79,6 +80,7 @@ export class EnrichmentService {
 
 		const named: Prisma.AgentTaskWhereInput = {
 			finishedAt: null,
+			kind: { in: [...ENRICHMENT_KINDS] },
 			OR: [{ contactId: { not: null } }, { companyId: { not: null } }],
 		};
 

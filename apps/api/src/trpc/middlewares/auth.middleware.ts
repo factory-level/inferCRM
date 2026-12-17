@@ -1,4 +1,5 @@
 import { validateInferopsSession } from "@crm/auth/inferops";
+import { canUseInferopsProcedure } from "@crm/auth/inferops-procedures";
 import { Injectable } from "@nestjs/common";
 import { TRPCError } from "@trpc/server";
 import type {
@@ -6,9 +7,9 @@ import type {
 	MiddlewareResponse,
 	TRPCMiddleware,
 } from "nestjs-trpc";
+import { withInferopsAuthority } from "../../auth/inferops-authority";
 import { setRequestUserId } from "../../logging/request-context";
 import type { AuthedTrpcContext, BaseTrpcContext } from "../context.types";
-import { canUseInferopsProcedure } from "../inferops-permissions";
 
 @Injectable()
 export class AuthMiddleware implements TRPCMiddleware {
@@ -26,7 +27,17 @@ export class AuthMiddleware implements TRPCMiddleware {
 		);
 		if (
 			admission &&
-			!canUseInferopsProcedure(admission.role, opts.path, opts.type)
+			!canUseInferopsProcedure(
+				admission.role,
+				opts.path,
+				opts.type,
+				admission.permissions,
+				process.env.NODE_ENV === "development" &&
+					Boolean(
+						process.env.CRM_DEV_INSTANCE && process.env.AGENT_BRIDGE_SECRET,
+					) &&
+					/^http:\/\/127\.0\.0\.1:\d+$/.test(process.env.AGENT_URL ?? ""),
+			)
 		) {
 			throw new TRPCError({
 				code: "FORBIDDEN",
@@ -36,6 +47,8 @@ export class AuthMiddleware implements TRPCMiddleware {
 		setRequestUserId(user.id);
 
 		const nextCtx: AuthedTrpcContext = { ...ctx, user };
-		return opts.next({ ctx: nextCtx });
+		return admission
+			? withInferopsAuthority(() => opts.next({ ctx: nextCtx }))
+			: opts.next({ ctx: nextCtx });
 	}
 }

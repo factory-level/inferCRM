@@ -89,6 +89,7 @@ export const env = {
 	cookiePrefix: optional("CRM_AUTH_COOKIE_PREFIX") ?? "crm",
 	apiUrl,
 	appUrl,
+	appOrigins: [...new Set(appUrls.map((url) => new URL(url).origin))],
 	google: googleCredentials(),
 	microsoft: microsoftCredentials(),
 	slack: slackCredentials(),

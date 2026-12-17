@@ -1,0 +1,59 @@
+name: Producer
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main, release]
+
+concurrency:
+  group: producer-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+  DO_NOT_TRACK: 1
+
+jobs:
+  verify:
+    name: verify producer inputs and image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
+
+      - name: Build the image exactly as the producer builds it
+        run: docker buildx build --provenance=false --file docker/infercrm.Dockerfile --load --tag infercrm:verify .
+
+      - name: Read the image's migration set as InferOps admission reads it
+        run: tools/producer/image-inventory.sh infercrm:verify > "$RUNNER_TEMP/inventory.txt"
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: package.json
+
+      - name: Install
+        env:
+          DATABASE_URL: postgres://build:unused@127.0.0.1:1/build
+        run: bun install --frozen-lockfile
+
+      - name: The image carries the template's migration set
+        run: bun run producer image --inventory "$RUNNER_TEMP/inventory.txt"
+
+      - name: The template matches this commit's migrations
+        run: bun run producer template
+
+      - name: Parity with the pinned approved release
+        run: bun run producer parity
+
+      - run: bun run test:producer

@@ -1,5 +1,6 @@
 import { Module } from "@nestjs/common";
 import { TrpcModule } from "../trpc/trpc.module";
+import { WebhooksModule } from "../webhooks/webhooks.module";
 import { AgentAccessService } from "./agent-access.service";
 import { AgentDefinitionsService } from "./agent-definitions.service";
 import { AgentQueueService } from "./agent-queue.service";
@@ -10,7 +11,7 @@ import { DispatchHeartbeatService } from "./dispatch-heartbeat.service";
 import { ResearchKeyService } from "./research-key.service";
 
 @Module({
-	imports: [TrpcModule],
+	imports: [TrpcModule, WebhooksModule],
 	providers: [
 		AgentAccessService,
 		AgentDefinitionsService,

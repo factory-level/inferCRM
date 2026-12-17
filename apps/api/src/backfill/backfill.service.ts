@@ -1,3 +1,4 @@
+import { env } from "@crm/auth/env";
 import { onSignedIn } from "@crm/auth/signed-in";
 import { type Db, EnrichmentStatus, type Prisma } from "@crm/db";
 import { PRIORITY } from "@crm/db/agent-tasks";
@@ -6,6 +7,7 @@ import { CACHE_MANAGER } from "@nestjs/cache-manager";
 import { Inject, Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import type { Cache } from "cache-manager";
 import { AgentTriggerService } from "../agent/agent-trigger.service";
+import { hasInferopsAuthority } from "../auth/inferops-authority";
 import { FaviconService } from "../companies/favicon.service";
 import { InjectDatabase } from "../database/database.constants";
 import { ImageMirrorService } from "./image-mirror.service";
@@ -63,6 +65,7 @@ export class BackfillService implements OnModuleInit {
 	}
 
 	async auto(): Promise<{ started: boolean }> {
+		if (env.inferops || hasInferopsAuthority()) return { started: false };
 		if (await this.cache.get(AUTO_KEY)) return { started: false };
 		await this.cache.set(AUTO_KEY, true, AUTO_EVERY_MS);
 
@@ -115,6 +118,8 @@ export class BackfillService implements OnModuleInit {
 	}
 
 	async run(scope: BackfillScope): Promise<BackfillResult> {
+		if (hasInferopsAuthority())
+			return { queued: 0, alreadyQueued: 0, remaining: 0, iconsResolving: 0 };
 		if (scope === "contacts") return this.runContacts();
 
 		return this.runCompanies(scope === "deals");
@@ -155,7 +160,7 @@ export class BackfillService implements OnModuleInit {
 
 		const brand = await this.agent.backfill({
 			kind: "brand",
-			reason: "Backfill — this company has no logo or icon",
+			reason: "Backfill: this company has no logo or icon",
 			companyIds,
 			budget: 2,
 			priority: PRIORITY.brand,
@@ -163,7 +168,7 @@ export class BackfillService implements OnModuleInit {
 
 		const profile = await this.agent.backfill({
 			kind: "company-profile",
-			reason: "Backfill — this company was never successfully looked up",
+			reason: "Backfill: this company was never successfully looked up",
 			companyIds: rows.map((row) => row.id),
 		});
 
@@ -196,7 +201,7 @@ export class BackfillService implements OnModuleInit {
 
 		const photos = await this.agent.backfill({
 			kind: "portrait",
-			reason: "Backfill — somewhere to look for a picture, and no picture",
+			reason: "Backfill: somewhere to look for a picture, and no picture",
 			contactIds: photoRows.map((row) => row.id),
 			budget: 1,
 			priority: PRIORITY.portrait,
@@ -218,7 +223,7 @@ export class BackfillService implements OnModuleInit {
 
 		const research = await this.agent.backfill({
 			kind: "identify",
-			reason: "Backfill — this contact was never researched",
+			reason: "Backfill: this contact was never researched",
 			contactIds: researchRows.map((row) => row.id),
 		});
 

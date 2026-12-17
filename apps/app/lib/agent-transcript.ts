@@ -27,7 +27,7 @@ import { z } from "zod";
 
 export type TranscriptItem =
 	| { kind: "said"; id: string; mine: boolean; text: string }
-	| { kind: "reasoned"; id: string; streaming: boolean; text: string }
+	| { kind: "reasoned"; id: string; streaming: boolean }
 	| {
 			kind: "asked";
 			id: string;
@@ -102,6 +102,8 @@ const VERBS: ToolVerbs = {
 	schedule_recheck: "Decided when to look again",
 	record_job_change: "Raised a job change",
 	list_deals: "Reviewed the deal pipeline",
+	list_customer_contacts: "Read who serves the customer",
+	set_customer_contact: "Changed who serves the customer",
 	list_outstanding_work: "Looked for outstanding work",
 	set_chat_title: "Named this chat",
 	list_fields: "Read what this workspace tracks",
@@ -318,7 +320,6 @@ export function toTranscript(
 							kind: "reasoned",
 							id,
 							streaming: part.state === "streaming",
-							text,
 						},
 					];
 				}
@@ -524,6 +525,7 @@ export type DealListItem = {
 	id: string;
 	name: string;
 	stage: string;
+	outcome: "OPEN" | "WON" | "LOST" | null;
 	amount: number | null;
 	currency: string;
 	company: {
@@ -568,6 +570,7 @@ const dealListItem = z.object({
 	id: requiredText,
 	name: requiredText,
 	stage: requiredText,
+	outcome: z.enum(["OPEN", "WON", "LOST"]).nullable().catch(null),
 	amount: finiteNumber.nullable(),
 	currency: requiredText,
 	company: z.object({

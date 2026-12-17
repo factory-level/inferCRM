@@ -6,6 +6,8 @@ import { TrpcModule } from "../trpc/trpc.module";
 import { CompaniesRouter } from "./companies.router";
 import { CompaniesService } from "./companies.service";
 import { CompanyDirectoryService } from "./company-directory.service";
+import { ContactGroupsRouter } from "./contact-groups.router";
+import { CustomerContactsService } from "./customer-contacts.service";
 import { FaviconService } from "./favicon.service";
 
 @Module({
@@ -15,7 +17,14 @@ import { FaviconService } from "./favicon.service";
 		CompanyDirectoryService,
 		CompaniesRouter,
 		FaviconService,
+		CustomerContactsService,
+		ContactGroupsRouter,
 	],
-	exports: [CompaniesService, CompanyDirectoryService, FaviconService],
+	exports: [
+		CompaniesService,
+		CompanyDirectoryService,
+		FaviconService,
+		CustomerContactsService,
+	],
 })
 export class CompaniesModule {}

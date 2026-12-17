@@ -1,9 +1,16 @@
-import { DealStage, EnrichmentStatus, RecordSource } from "@crm/db";
+import { EnrichmentStatus, RecordSource } from "@crm/db";
 import { FIELD_TYPES } from "@crm/db/fields";
+import {
+	type CompanyImportInput,
+	companyImportInput as sharedCompanyImportInput,
+} from "@crm/validation/company-import";
+import { customerContactSectionsOutput } from "@crm/validation/customer-contacts";
 import { z } from "zod";
 import { bulkIdsInput } from "../crm/bulk";
 import { fieldEntity, recordFieldValues } from "../fields/fields.contracts";
+import { stageOutput } from "../pipelines/pipelines.contracts";
 import { activityFacetInput, listInput } from "../trpc/list-input";
+import { COMPANY_CREATE } from "./companies-config";
 
 export const companyListInput = listInput.extend({
 	owner: z.array(z.string()).default([]),
@@ -17,13 +24,37 @@ export const companyListInput = listInput.extend({
 
 export type CompanyListInput = z.infer<typeof companyListInput>;
 
+const companyRecordSource = z.enum(
+	Object.values(RecordSource) as [RecordSource, ...RecordSource[]],
+);
+
 export const companyCreateInput = z.object({
 	name: z.string().trim().min(1, "A company needs a name."),
 	domain: z.string().trim().optional(),
 	ownerId: z.string().nullable().optional(),
+	description: z
+		.string()
+		.trim()
+		.max(
+			COMPANY_CREATE.description.maxLength,
+			`A description has at most ${COMPANY_CREATE.description.maxLength} characters.`,
+		)
+		.optional(),
+	city: z
+		.string()
+		.trim()
+		.max(
+			COMPANY_CREATE.city.maxLength,
+			`A city has at most ${COMPANY_CREATE.city.maxLength} characters.`,
+		)
+		.optional(),
+	source: companyRecordSource.optional(),
 });
 
 export type CompanyCreateInput = z.infer<typeof companyCreateInput>;
+
+export const companyImportInput = sharedCompanyImportInput;
+export type { CompanyImportInput };
 
 const companyUpdateInput = z.object({
 	name: z.string().trim().min(1).optional(),
@@ -69,14 +100,6 @@ export type CompanyBulkOwnerInput = z.infer<typeof companyBulkOwnerInput>;
 
 const companyEnrichmentStatus = z.enum(
 	Object.values(EnrichmentStatus) as [EnrichmentStatus, ...EnrichmentStatus[]],
-);
-
-const companyRecordSource = z.enum(
-	Object.values(RecordSource) as [RecordSource, ...RecordSource[]],
-);
-
-const companyDealStage = z.enum(
-	Object.values(DealStage) as [DealStage, ...DealStage[]],
 );
 
 const companyFieldType = z.enum(FIELD_TYPES);
@@ -156,7 +179,7 @@ const companyDetailContactOutput = z.object({
 const companyDetailDealOutput = z.object({
 	id: z.string(),
 	name: z.string(),
-	stage: companyDealStage,
+	stage: stageOutput,
 	currency: z.string(),
 	expectedCloseDate: z.string().nullable(),
 	owner: ownerSummaryOutput.nullable(),
@@ -203,6 +226,7 @@ export const companyDetailOutput = z.object({
 	source: companyRecordSource,
 	owner: ownerSummaryOutput.nullable(),
 	contacts: z.array(companyDetailContactOutput),
+	contactSections: customerContactSectionsOutput,
 	fields: z.array(companyRecordFieldOutput),
 	queued: z.boolean(),
 	createdAt: z.string(),
@@ -211,6 +235,12 @@ export const companyDetailOutput = z.object({
 	primaryContactId: z.string().nullable(),
 	primaryContact: companyDetailPrimaryContactOutput.nullable(),
 	reportingCurrency: z.string(),
+	openPipeline: z.object({
+		count: z.number().int().nonnegative(),
+		totalCents: z.number().nullable(),
+		unconverted: z.number().int().nonnegative(),
+		nextClose: z.string().nullable(),
+	}),
 	deals: z.array(companyDetailDealOutput),
 });
 
@@ -239,6 +269,12 @@ export const companyBulkResultOutput = z.object({
 	succeeded: z.number(),
 	failed: z.number(),
 	message: z.string().nullable(),
+});
+
+export const companyImportOutput = z.object({
+	created: z.number(),
+	skipped: z.number(),
+	skips: z.array(z.object({ row: z.number(), reason: z.string() })),
 });
 
 export const companyEnrichOutput = z.object({

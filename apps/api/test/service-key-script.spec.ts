@@ -76,6 +76,7 @@ describe("service-key provision", () => {
 
 	it("rotates: a new key beside the old, then revoke --keep leaves only the new one (FAC-263)", async () => {
 		const dir = mkdtempSync(join(tmpdir(), "service-key-spec-"));
+		const managedId = crypto.randomUUID();
 		const script = (...args: string[]) =>
 			Bun.spawnSync([process.execPath, SCRIPT, ...args], {
 				cwd: join(import.meta.dir, ".."),
@@ -84,6 +85,9 @@ describe("service-key provision", () => {
 					DATABASE_URL: process.env.TEST_DATABASE_URL ?? "",
 					ALLOWED_SIGN_IN: SERVICE,
 					BETTER_AUTH_SECRET: "service-key-script-spec-secret-0123456789",
+					INFEROPS_AUTH_ORIGIN: "http://localhost:8080",
+					INFERLAB_TENANT_ID: "00000000-0000-4000-8000-000000000001",
+					INFEROPS_SPACE_ID: "00000000-0000-4000-8000-000000000011",
 				},
 			});
 		const keyIdOf = (file: string) =>
@@ -102,6 +106,57 @@ describe("service-key provision", () => {
 				join(dir, "a.json"),
 			);
 			expect(first.exitCode).toBe(0);
+			await db.user.create({
+				data: {
+					id: managedId,
+					name: "Managed recovery fixture",
+					email: `${managedId}@example.test`,
+					emailVerified: true,
+					createdAt: new Date(),
+					updatedAt: new Date(),
+				},
+			});
+			await db.member.create({
+				data: {
+					id: crypto.randomUUID(),
+					organizationId: WORKSPACE_ID,
+					userId: managedId,
+					role: "member",
+					createdAt: new Date(),
+				},
+			});
+			const refuse = () =>
+				script(
+					"rotate",
+					"--email",
+					SERVICE,
+					"--days",
+					"30",
+					"--name",
+					"spec",
+					"--out",
+					join(dir, "refused.json"),
+				);
+			expect(refuse().exitCode).toBe(2);
+			await db.account.create({
+				data: {
+					id: crypto.randomUUID(),
+					userId: managedId,
+					providerId: "inferops",
+					accountId: `http://localhost:8080|${managedId}`,
+					createdAt: new Date(),
+					updatedAt: new Date(),
+				},
+			});
+			await db.member.updateMany({
+				where: { userId: serviceUserId(SERVICE) },
+				data: { role: "admin" },
+			});
+			expect(refuse().exitCode).toBe(2);
+			await db.member.updateMany({
+				where: { userId: serviceUserId(SERVICE) },
+				data: { role: "member" },
+			});
 			const rotated = script(
 				"rotate",
 				"--email",
@@ -163,6 +218,9 @@ describe("service-key provision", () => {
 			});
 			expect((await keys()).map((k) => k.id)).toEqual([newId]);
 		} finally {
+			await db.member.deleteMany({ where: { userId: managedId } });
+			await db.account.deleteMany({ where: { userId: managedId } });
+			await db.user.deleteMany({ where: { id: managedId } });
 			rmSync(dir, { recursive: true, force: true });
 		}
 	}, 30_000);

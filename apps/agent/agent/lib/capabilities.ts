@@ -2,6 +2,7 @@ import "@crm/env/load";
 
 import { db } from "@crm/db";
 import { readContextDevKey } from "@crm/db/settings";
+import { hasSubscriptionModel } from "./subscription-model";
 
 export const CONTEXT_DEV = "CONTEXT_DEV";
 
@@ -45,12 +46,21 @@ export function capabilitiesFrom(
 	});
 
 	return [
-		{
-			...fromEnv("PERPLEXITY_API_KEY"),
-			label: "Web research",
-			gives:
-				"open-web context with citations, and the search that finds a LinkedIn slug in the first place",
-		},
+		hasSubscriptionModel()
+			? {
+					id: "LOCAL_RESEARCH",
+					from: "Local subscription and public encyclopedia search",
+					label: "Cited research",
+					gives:
+						"public encyclopedia excerpts and source links, not LinkedIn discovery or general web coverage",
+					enabled: true,
+				}
+			: {
+					...fromEnv("PERPLEXITY_API_KEY"),
+					label: "Web research",
+					gives:
+						"open-web context with citations, and the search that finds a LinkedIn slug in the first place",
+				},
 		{
 			id: CONTEXT_DEV,
 			from: "Settings → General",

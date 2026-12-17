@@ -16,6 +16,16 @@ export const TASK_KINDS = [
 
 export type TaskKind = (typeof TASK_KINDS)[number];
 
+export const ENRICHMENT_KINDS = [
+	"brand",
+	"portrait",
+	"identify",
+	"profile",
+	"recheck",
+	"company-profile",
+	"field-backfill",
+] as const satisfies readonly TaskKind[];
+
 export const DIRECT_KINDS = [
 	"brand",
 	"portrait",

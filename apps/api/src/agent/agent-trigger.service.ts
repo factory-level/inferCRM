@@ -4,8 +4,15 @@ import { CRM_EVENT_CATALOG, type CrmEventType } from "@crm/db/crm-events";
 import { RECORD_ID_COLUMNS } from "@crm/db/fields";
 import { lockIdempotencyKey } from "@crm/db/idempotency";
 import { fieldBackfillPayload } from "@crm/validation/field-backfill";
-import { Injectable, Logger } from "@nestjs/common";
+import {
+	ForbiddenException,
+	Injectable,
+	Logger,
+	Optional,
+} from "@nestjs/common";
+import { hasInferopsAuthority } from "../auth/inferops-authority";
 import { InjectDatabase } from "../database/database.constants";
+import { WebhookOutboxService } from "../webhooks/webhook-outbox.service";
 import { AGENT_DISPATCH } from "./agent-dispatch.config";
 import { bridge } from "./bridge";
 
@@ -48,22 +55,32 @@ export class AgentTriggerService {
 	private readonly logger = new Logger(AgentTriggerService.name);
 	private readonly cancellationsDelivered = new Set<string>();
 
-	constructor(@InjectDatabase() private readonly db: Db) {}
+	constructor(
+		@InjectDatabase() private readonly db: Db,
+		@Optional() private readonly webhooks?: WebhookOutboxService,
+	) {}
 
 	async companyCreated(
 		companyId: string,
 		reason = "New company",
 	): Promise<void> {
-		await this.enqueue({
-			companyId,
+		await this.companiesCreated([companyId], reason);
+	}
+
+	async companiesCreated(
+		companyIds: string[],
+		reason = "New company",
+	): Promise<void> {
+		await this.backfill({
+			companyIds,
 			kind: "brand",
 			reason,
 			priority: PRIORITY.brand,
 			budget: 2,
 		});
 
-		await this.enqueue({
-			companyId,
+		await this.backfill({
+			companyIds,
 			kind: "company-profile",
 			reason,
 			priority: PRIORITY.companyProfile,
@@ -197,13 +214,22 @@ export class AgentTriggerService {
 			emit: (input: CrmEventInput) => Promise<void>,
 		) => Promise<Result>,
 	): Promise<Result> {
-		const queued: CrmEventInput[] = [];
-		const result = await this.db.$transaction((tx) =>
-			work(tx, async (input) => {
-				await this.createEventTask(tx, input);
-				queued.push(input);
-			}),
-		);
+		let queued: CrmEventInput[] = [];
+		let deliveries: string[] = [];
+		const result = await this.db.$transaction(async (tx) => {
+			const pending: CrmEventInput[] = [];
+			const emitted: CrmEventInput[] = [];
+			const completed = await work(tx, async (input) => {
+				emitted.push(input);
+				if (hasInferopsAuthority()) return;
+				pending.push(input);
+			});
+			await this.createEventTasks(tx, pending);
+			deliveries = (await this.webhooks?.record(tx, emitted)) ?? [];
+			queued = pending;
+			return completed;
+		});
+		if (deliveries.length > 0) void this.webhooks?.deliverRecorded(deliveries);
 
 		for (const input of queued) {
 			this.logger.log({
@@ -218,13 +244,48 @@ export class AgentTriggerService {
 		return result;
 	}
 
+	async fieldBackfillNewRecords(
+		entity: FieldEntity,
+		keys: string[],
+		ids: string[],
+		reason: string,
+	): Promise<{ queued: number }> {
+		if (hasInferopsAuthority()) return { queued: 0 };
+		const recordIds = [...new Set(ids)];
+		if (recordIds.length === 0 || keys.length === 0) return { queued: 0 };
+
+		const column = RECORD_ID_COLUMNS[entity];
+		const dueAt = new Date();
+		const data: Prisma.AgentTaskCreateManyInput[] = recordIds.map((id) => ({
+			[column]: id,
+			kind: "field-backfill",
+			reason,
+			priority: PRIORITY.fieldBackfill,
+			budget: 8,
+			dueAt,
+			payload: { entity, keys } satisfies Prisma.InputJsonValue,
+		}));
+		const result = await this.db.agentTask.createMany({ data });
+
+		this.logger.log({
+			message: "Agent task queued",
+			kind: "field-backfill",
+			entity,
+			keys,
+			queued: result.count,
+		});
+		if (result.count > 0) this.poke();
+
+		return { queued: result.count };
+	}
+
 	async fieldBackfillRecords(
 		entity: FieldEntity,
 		keys: string[],
 		ids: string[],
 		reason: string,
 	): Promise<{ queued: number; merged: number }> {
-		if (ids.length === 0 || keys.length === 0) {
+		if (hasInferopsAuthority() || ids.length === 0 || keys.length === 0) {
 			return { queued: 0, merged: 0 };
 		}
 
@@ -386,6 +447,7 @@ export class AgentTriggerService {
 		budget?: number;
 		priority?: number;
 	}): Promise<{ queued: number; alreadyQueued: number }> {
+		if (hasInferopsAuthority()) return { queued: 0, alreadyQueued: 0 };
 		const subject = input.contactIds ? "contactId" : "companyId";
 		const ids = [...new Set(input.contactIds ?? input.companyIds ?? [])];
 		if (ids.length === 0) return { queued: 0, alreadyQueued: 0 };
@@ -457,6 +519,13 @@ export class AgentTriggerService {
 		required = false,
 		client?: Prisma.TransactionClient,
 	): Promise<boolean> {
+		if (hasInferopsAuthority()) {
+			if (required)
+				throw new ForbiddenException(
+					"Central record authority does not permit native agent execution.",
+				);
+			return false;
+		}
 		try {
 			const write = async (tx: Prisma.TransactionClient) => {
 				await lockIdempotencyKey(
@@ -517,18 +586,17 @@ export class AgentTriggerService {
 		}
 	}
 
-	private async createEventTask(
+	private async createEventTasks(
 		tx: Prisma.TransactionClient,
-		input: CrmEventInput,
+		inputs: CrmEventInput[],
 	): Promise<void> {
-		const recordIds = {
-			contactId: input.record.kind === "contact" ? input.record.id : null,
-			companyId: input.record.kind === "company" ? input.record.id : null,
-			dealId: input.record.kind === "deal" ? input.record.id : null,
-		};
-		await tx.agentTask.create({
-			data: {
-				...recordIds,
+		if (inputs.length === 0) return;
+		const dueAt = new Date();
+		await tx.agentTask.createMany({
+			data: inputs.map((input) => ({
+				contactId: input.record.kind === "contact" ? input.record.id : null,
+				companyId: input.record.kind === "company" ? input.record.id : null,
+				dealId: input.record.kind === "deal" ? input.record.id : null,
 				kind: "agent-event",
 				reason: input.type,
 				payload: {
@@ -539,13 +607,13 @@ export class AgentTriggerService {
 				},
 				priority: PRIORITY.event,
 				budget: 1,
-				dueAt: new Date(),
-			},
+				dueAt,
+			})),
 		});
 	}
 
 	canReachAgent(): boolean {
-		return bridge() !== null;
+		return !hasInferopsAuthority() && bridge() !== null;
 	}
 
 	mcpToolDiscoveryQueued(): void {

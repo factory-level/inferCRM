@@ -1,10 +1,5 @@
 "use client";
 
-import Add from "@carbon/icons-react/es/Add";
-import Partnership from "@carbon/icons-react/es/Partnership";
-import Star from "@carbon/icons-react/es/Star";
-import StarFilled from "@carbon/icons-react/es/StarFilled";
-import UserMultiple from "@carbon/icons-react/es/UserMultiple";
 import type { FieldValueJson } from "@crm/db/fields";
 import { Button } from "@crm/ui/components/button";
 import { EmptyCellValue } from "@crm/ui/components/empty-cell";
@@ -13,20 +8,22 @@ import {
 	type EntityLogoTone,
 } from "@crm/ui/components/entity-logo";
 import { Icon } from "@crm/ui/components/icon";
-import { PersonAvatar } from "@crm/ui/components/person-avatar";
+import {
+	RecordFigure,
+	RecordSection,
+	type RecordSheetTab,
+} from "@crm/ui/components/record-sheet";
 import { SimpleTable, SimpleTableRow } from "@crm/ui/components/simple-table";
 import { TableCell } from "@crm/ui/components/table";
-import {
-	Tooltip,
-	TooltipContent,
-	TooltipTrigger,
-} from "@crm/ui/components/tooltip";
 import { formatMoney } from "@crm/ui/lib/format";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { HandshakeIcon, LinkIcon, PlusIcon, UsersIcon } from "lucide-react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { AgentPanel } from "@/components/crm/agent-panel";
 import { EnrichmentActions } from "@/components/crm/enrichment-actions";
 import { EnrichmentIndicator } from "@/components/crm/enrichment-status";
+import { ExternalLinksPanel } from "@/components/crm/external-links/external-links-panel";
 import { FieldsCog, RecordFields } from "@/components/crm/fields/record-fields";
 import {
 	InlineField,
@@ -39,27 +36,26 @@ import { DealStageMenu } from "@/components/crm/stage-change";
 import { Timeline } from "@/components/crm/timeline/timeline";
 import { WebsiteActivity } from "@/components/crm/website-activity";
 import {
-	DetailSheetBody,
 	DetailSheetEmpty,
-	DetailSheetMain,
+	DetailSheetLoaded,
 	DetailSheetPending,
 	DetailSheetProperties,
 	DetailSheetProse,
-	DetailSheetRail,
 	DetailSheetSection,
-	DetailSheetSplit,
-	DetailSheetStat,
-	DetailSheetStats,
-	type DetailSheetTab,
 } from "@/components/detail-sheet";
 import { LocalDay } from "@/components/local-date-time";
-import { OPEN_STAGES } from "@/lib/deal-stage";
 import { ENRICHMENT_POLL_MS, isEnriching } from "@/lib/enrichment-status";
 import { savingField } from "@/lib/pending-field";
+import { entityLogoTone } from "@/lib/recent-records";
 import { hasCompanyLinks } from "@/lib/social-links";
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
 import type { RouterOutputs } from "@/lib/trpc/types";
+import {
+	CustomerContactSections,
+	customerContactCount,
+	LinkCustomerContact,
+} from "./customer-contacts";
 import { QuickAddContact, QuickAddDeal } from "./quick-add";
 import { RecordActions } from "./record-actions";
 import {
@@ -72,7 +68,6 @@ import {
 import { useOpenRecord, useRecordSheetView } from "./record-stack";
 
 type Company = RouterOutputs["companies"]["byId"];
-type CompanyDeal = Company["deals"][number];
 
 const UNASSIGNED = "unassigned";
 
@@ -101,16 +96,8 @@ function companyConsequence(company: Company): string {
 	return gone + kept;
 }
 
-const CONTACT_COLUMNS = [
-	{ id: "primary", srLabel: "Primary", width: "w-10", className: "pl-5" },
-	{ id: "name", header: "Name", width: "w-[28%]" },
-	{ id: "title", header: "Title", width: "w-[24%]" },
-	{ id: "email", header: "Email", width: "w-[26%]" },
-	{ id: "owner", header: "Owner", width: "w-[22%]" },
-];
-
 const DEAL_COLUMNS = [
-	{ id: "deal", header: "Deal", width: "w-[32%]", className: "pl-5" },
+	{ id: "deal", header: "Deal", width: "w-[32%]", className: "pl-0" },
 	{ id: "stage", header: "Stage", width: "w-[24%]" },
 	{
 		id: "amount",
@@ -121,14 +108,6 @@ const DEAL_COLUMNS = [
 	{ id: "close-date", header: "Close date", width: "w-[14%]" },
 	{ id: "owner", header: "Owner", width: "w-[14%]" },
 ];
-
-function nextClose(deals: CompanyDeal[]): string | null {
-	const dates = deals
-		.map((deal) => deal.expectedCloseDate)
-		.filter((date): date is string => date !== null)
-		.sort();
-	return dates[0] ?? null;
-}
 
 export function CompanySheet({ companyId }: { companyId: string }) {
 	const trpc = useTRPC();
@@ -157,147 +136,196 @@ export function CompanySheet({ companyId }: { companyId: string }) {
 				.join(", ")
 		: null;
 
-	const openDeals =
-		company?.deals.filter((deal) => OPEN_STAGES.includes(deal.stage)) ?? [];
-	const openValueCents = openDeals.reduce(
-		(total, deal) => total + (deal.baseAmountCents ?? 0),
-		0,
-	);
-	const openUncounted = openDeals.filter(
-		(deal) => deal.amountCents !== null && deal.baseAmountCents === null,
-	).length;
-	const closing = nextClose(openDeals);
-
-	const tabs: DetailSheetTab[] = company
-		? [
-				{
-					value: "overview",
-					label: "Overview",
-					content: <CompanyOverview company={company} />,
-				},
-				{
-					value: "contacts",
-					label: "Contacts",
-					count: company.contacts.length,
-					content: (
-						<CompanyContacts
-							company={company}
-							adding={adding === "contact"}
-							onAdd={() => setAdding("contact")}
-							onDone={() => setAdding(null)}
-						/>
-					),
-				},
-				{
-					value: "deals",
-					label: "Deals",
-					count: company.deals.length,
-					content: (
-						<CompanyDeals
-							company={company}
-							adding={adding === "deal"}
-							onAdd={() => setAdding("deal")}
-							onDone={() => setAdding(null)}
-						/>
-					),
-				},
-				{
-					value: "activity",
-					label: "Activity",
-					content: <Timeline anchor={{ companyId: company.id }} />,
-				},
-				{
-					value: "agent",
-					label: "Agent",
-					content: <AgentPanel record={{ kind: "company", id: company.id }} />,
-					keepMounted: true,
-				},
-			]
-		: [];
+	const tabs: RecordSheetTab[] = [
+		{
+			value: "overview",
+			label: "Overview",
+			content: company ? <CompanyOverview company={company} /> : null,
+		},
+		{
+			value: "contacts",
+			label: "Contacts",
+			count: company ? customerContactCount(company) : undefined,
+			fills: true,
+			content: company ? (
+				<CompanyContacts
+					company={company}
+					adding={adding === "contact"}
+					onAdd={() => setAdding("contact")}
+					onDone={() => setAdding(null)}
+				/>
+			) : null,
+		},
+		{
+			value: "deals",
+			label: "Deals",
+			count: company?.deals.length,
+			fills: true,
+			content: company ? (
+				<CompanyDeals
+					company={company}
+					adding={adding === "deal"}
+					onAdd={() => setAdding("deal")}
+					onDone={() => setAdding(null)}
+				/>
+			) : null,
+		},
+		{
+			value: "activity",
+			label: "Activity",
+			fills: true,
+			content: company ? <Timeline anchor={{ companyId: company.id }} /> : null,
+		},
+		{
+			value: "work",
+			label: "Projects and work",
+			fills: true,
+			content: company ? (
+				<ExternalLinksPanel record={{ kind: "company", id: company.id }} />
+			) : null,
+		},
+		{
+			value: "agent",
+			label: "Agent",
+			fills: true,
+			content: company ? (
+				<AgentPanel record={{ kind: "company", id: company.id }} />
+			) : null,
+			keepMounted: true,
+		},
+	];
 
 	return (
-		<RecordSheetFrame
-			loading={query.isPending}
-			error={query.error?.message ?? null}
-			title={company?.name ?? "Company"}
-			description={
-				company ? (
-					<MetaLine
-						lead={
-							<DomainLink domain={company.domain} website={company.website} />
+		<DetailSheetLoaded
+			record={
+				company
+					? {
+							kind: "company",
+							id: company.id,
+							label: company.name,
+							detail: company.domain,
+							iconUrl: company.iconUrl ?? company.logoUrl,
+							iconDarkUrl: company.iconDarkUrl,
+							iconTone: entityLogoTone.nullable().parse(company.iconTone),
+							imageUrl: null,
 						}
-						parts={[location, company.industry]}
-					/>
-				) : undefined
+					: null
 			}
-			note={
-				company && company.enrichmentStatus !== "COMPLETE" ? (
-					<EnrichmentIndicator
-						status={company.enrichmentStatus}
-						queued={company.queued}
-						title={company.enrichmentError}
-					/>
-				) : null
-			}
-			media={
-				<EntityLogo
-					src={company?.iconUrl ?? company?.logoUrl}
-					darkSrc={company?.iconDarkUrl}
-					tone={company?.iconTone as EntityLogoTone | null | undefined}
-					name={company?.name ?? "?"}
-					size="lg"
-				/>
-			}
-			actions={
-				company ? (
-					<>
-						<EnrichmentActions
-							companyId={company.id}
-							hasDomain={company.domain !== null}
-						/>
-						<RecordActions
-							record={{ kind: "company", id: company.id }}
+		>
+			<RecordSheetFrame
+				kind="company"
+				loading={query.isPending}
+				error={query.error?.message ?? null}
+				title={company?.name ?? "Customer"}
+				media={
+					company ? (
+						<EntityLogo
+							src={company.iconUrl ?? company.logoUrl}
+							darkSrc={company.iconDarkUrl}
+							tone={company.iconTone as EntityLogoTone | null | undefined}
 							name={company.name}
-							consequence={companyConsequence(company)}
-							archivedAt={company.archivedAt}
+							size="sm"
 						/>
-					</>
-				) : null
-			}
-			stats={
-				company ? (
-					<DetailSheetStats>
-						<DetailSheetStat label="Open pipeline">
-							<span className="tabular-nums">
-								{formatMoney(openValueCents, company.reportingCurrency)}
-							</span>
-							{openUncounted > 0 ? (
-								<span className="text-muted-foreground">
-									{" "}
-									+{openUncounted} unconverted
-								</span>
+					) : null
+				}
+				pills={
+					company ? (
+						<>
+							<MetaLine
+								lead={
+									<DomainLink
+										domain={company.domain}
+										website={company.website}
+									/>
+								}
+								parts={[location, company.industry]}
+							/>
+							{company.enrichmentStatus !== "COMPLETE" ? (
+								<EnrichmentIndicator
+									status={company.enrichmentStatus}
+									queued={company.queued}
+									title={company.enrichmentError}
+								/>
 							) : null}
-						</DetailSheetStat>
-						<DetailSheetStat label="Open deals">
-							<span className="tabular-nums">{openDeals.length}</span>
-						</DetailSheetStat>
-						<DetailSheetStat label="Next close">
-							{closing ? <LocalDay date={closing} /> : <EmptyCellValue />}
-						</DetailSheetStat>
-						<DetailSheetStat label="Owner">
-							<OwnerCell owner={company.owner} />
-						</DetailSheetStat>
-					</DetailSheetStats>
-				) : null
-			}
-			tabs={tabs}
-			tab={tab}
-			onTabChange={setTab}
-		/>
+						</>
+					) : null
+				}
+				actions={
+					company ? (
+						<>
+							<EnrichmentActions
+								companyId={company.id}
+								hasDomain={company.domain !== null}
+							/>
+							<RecordActions
+								record={{ kind: "company", id: company.id }}
+								name={company.name}
+								consequence={companyConsequence(company)}
+								archivedAt={company.archivedAt}
+							/>
+						</>
+					) : null
+				}
+				rail={company ? <CompanyRail company={company} /> : null}
+				tabs={tabs}
+				tab={tab}
+				onTabChange={setTab}
+			/>
+		</DetailSheetLoaded>
 	);
 }
 
 function CompanyOverview({ company }: { company: Company }) {
+	const {
+		count: openDeals,
+		totalCents: openValueCents,
+		unconverted: openUncounted,
+		nextClose: closing,
+	} = company.openPipeline;
+	return (
+		<>
+			<RecordSection label="Open pipeline">
+				<RecordFigure
+					value={
+						openValueCents === null
+							? "None yet"
+							: formatMoney(openValueCents, company.reportingCurrency)
+					}
+				>
+					<span>
+						{openDeals === 0
+							? "No open deals"
+							: openDeals === 1
+								? "1 open deal"
+								: `${openDeals} open deals`}
+					</span>
+					{closing ? (
+						<span>
+							Next close <LocalDay date={closing} />
+						</span>
+					) : null}
+					{openUncounted > 0 ? (
+						<span>
+							{openUncounted === 1
+								? "1 deal has no rate and is left out"
+								: `${openUncounted} deals have no rate and are left out`}
+						</span>
+					) : null}
+				</RecordFigure>
+			</RecordSection>
+
+			{company.description ? (
+				<DetailSheetSection title="About">
+					<DetailSheetProse>{company.description}</DetailSheetProse>
+				</DetailSheetSection>
+			) : null}
+
+			<WebsiteActivity companyId={company.id} />
+		</>
+	);
+}
+
+function CompanyRail({ company }: { company: Company }) {
 	const trpc = useTRPC();
 	const cache = useCrmCache();
 
@@ -320,107 +348,90 @@ function CompanyOverview({ company }: { company: Company }) {
 	const isSavingField = savingValue(update);
 
 	return (
-		<DetailSheetBody>
-			<DetailSheetSplit>
-				<DetailSheetMain>
-					{company.description ? (
-						<DetailSheetSection title="About">
-							<DetailSheetProse>{company.description}</DetailSheetProse>
-						</DetailSheetSection>
-					) : null}
-
-					<WebsiteActivity companyId={company.id} />
-				</DetailSheetMain>
-
-				<DetailSheetRail>
-					<DetailSheetSection
-						title="Details"
-						action={<FieldsCog kind="company" />}
-					>
-						<DetailSheetProperties columns={1}>
-							<InlineField
-								label="Name"
-								value={company.name}
-								saving={isSaving("name")}
-								onSave={(name) => name && save({ name })}
-							/>
-							<InlineField
-								label="Domain"
-								value={company.domain}
-								type="url"
-								placeholder="stripe.com"
-								saving={isSaving("domain")}
-								onSave={(domain) => save({ domain })}
-							/>
-							<InlineField
-								label="Website"
-								value={company.website}
-								type="url"
-								placeholder="https://stripe.com"
-								saving={isSaving("website")}
-								onSave={(website) => save({ website })}
-							/>
-							<InlineField
-								label="Phone"
-								value={company.phone}
-								type="tel"
-								saving={isSaving("phone")}
-								onSave={(phone) => save({ phone })}
-							/>
-							<InlineField
-								label="Email"
-								value={company.email}
-								type="email"
-								saving={isSaving("email")}
-								onSave={(email) => save({ email })}
-							/>
-							<InlineField
-								label="City"
-								value={company.city}
-								saving={isSaving("city")}
-								onSave={(city) => save({ city })}
-							/>
-							<InlineField
-								label="Country"
-								value={company.country}
-								saving={isSaving("country")}
-								onSave={(country) => save({ country })}
-							/>
-							<InlineSelectField
-								label="Owner"
-								value={company.owner?.id ?? UNASSIGNED}
-								options={[
-									{ value: UNASSIGNED, label: "Unassigned" },
-									...(users.data ?? []).map((user) => ({
-										value: user.id,
-										label: user.name,
-									})),
-								]}
-								onSave={(ownerId) =>
-									save({ ownerId: ownerId === UNASSIGNED ? null : ownerId })
-								}
-							/>
-							<RecordFields
-								fields={company.fields}
-								saving={isSavingField}
-								onSave={saveFields}
-							/>
-						</DetailSheetProperties>
-					</DetailSheetSection>
-
-					<DetailSheetPending
-						fields={pendingFields(company)}
-						running={isEnriching(company.enrichmentStatus, company.queued)}
+		<>
+			<DetailSheetSection title="Details" action={<FieldsCog kind="company" />}>
+				<DetailSheetProperties columns={1}>
+					<InlineField
+						label="Name"
+						value={company.name}
+						saving={isSaving("name")}
+						onSave={(name) => name && save({ name })}
 					/>
+					<InlineField
+						label="Domain"
+						value={company.domain}
+						type="url"
+						placeholder="stripe.com"
+						saving={isSaving("domain")}
+						onSave={(domain) => save({ domain })}
+					/>
+					<InlineField
+						label="Website"
+						value={company.website}
+						type="url"
+						placeholder="https://stripe.com"
+						saving={isSaving("website")}
+						onSave={(website) => save({ website })}
+					/>
+					<InlineField
+						label="Phone"
+						value={company.phone}
+						type="tel"
+						saving={isSaving("phone")}
+						onSave={(phone) => save({ phone })}
+					/>
+					<InlineField
+						label="Email"
+						value={company.email}
+						type="email"
+						saving={isSaving("email")}
+						onSave={(email) => save({ email })}
+					/>
+					<InlineField
+						label="City"
+						value={company.city}
+						saving={isSaving("city")}
+						onSave={(city) => save({ city })}
+					/>
+					<InlineField
+						label="Country"
+						value={company.country}
+						saving={isSaving("country")}
+						onSave={(country) => save({ country })}
+					/>
+					<InlineSelectField
+						label="Owner"
+						value={company.owner?.id ?? UNASSIGNED}
+						options={[
+							{ value: UNASSIGNED, label: "Unassigned" },
+							...(users.data ?? []).map((user) => ({
+								value: user.id,
+								label: user.name,
+							})),
+						]}
+						onSave={(ownerId) =>
+							save({ ownerId: ownerId === UNASSIGNED ? null : ownerId })
+						}
+					/>
+					<RecordFields
+						fields={company.fields}
+						saving={isSavingField}
+						onSave={saveFields}
+					/>
+				</DetailSheetProperties>
+			</DetailSheetSection>
 
-					{hasCompanyLinks(company) ? (
-						<DetailSheetSection title="Links">
-							<CompanySocials company={company} />
-						</DetailSheetSection>
-					) : null}
-				</DetailSheetRail>
-			</DetailSheetSplit>
-		</DetailSheetBody>
+			<DetailSheetPending
+				fields={pendingFields(company)}
+				running={isEnriching(company.enrichmentStatus, company.queued)}
+			/>
+
+			{hasCompanyLinks(company) ? (
+				<DetailSheetSection title="Links">
+					<CompanySocials company={company} />
+				</DetailSheetSection>
+			) : null}
+		</>
 	);
 }
 
@@ -435,16 +446,7 @@ function CompanyContacts({
 	onAdd: () => void;
 	onDone: () => void;
 }) {
-	const trpc = useTRPC();
-	const cache = useCrmCache();
-	const openRecord = useOpenRecord();
-
-	const setPrimary = useMutation(
-		trpc.companies.setPrimaryContact.mutationOptions({
-			onSuccess: () => cache.company(company.id),
-			onError: (error) => toast.error(error.message),
-		}),
-	);
+	const [linking, setLinking] = useState(false);
 
 	const form = adding ? (
 		<QuickAddContact
@@ -452,22 +454,44 @@ function CompanyContacts({
 			ownerId={company.owner?.id ?? null}
 			onDone={onDone}
 		/>
+	) : linking ? (
+		<LinkCustomerContact
+			customerId={company.id}
+			onDone={() => setLinking(false)}
+		/>
 	) : null;
 
-	if (company.contacts.length === 0) {
+	const linkButton = (
+		<Button
+			variant="ghost"
+			size="sm"
+			onClick={() => {
+				onDone();
+				setLinking(true);
+			}}
+		>
+			<Icon icon={LinkIcon} data-icon="inline-start" />
+			Link existing contact
+		</Button>
+	);
+
+	if (customerContactCount(company) === 0) {
 		return (
 			<>
 				{form}
-				{adding ? null : (
+				{adding || linking ? null : (
 					<DetailSheetEmpty
-						icon={UserMultiple}
+						icon={UsersIcon}
 						title="No contacts yet"
-						description={`Everyone you talk to at ${company.name} lives here — add the first person and their calls, emails and notes hang off them.`}
+						description={`Everyone you talk to at ${company.name} lives here. Add the first person, or link someone who already serves another customer.`}
 						action={
-							<Button variant="outline" size="sm" onClick={onAdd}>
-								<Icon icon={Add} data-icon="inline-start" />
-								Add contact
-							</Button>
+							<>
+								<Button variant="outline" size="sm" onClick={onAdd}>
+									<Icon icon={PlusIcon} data-icon="inline-start" />
+									Add contact
+								</Button>
+								{linkButton}
+							</>
 						}
 					/>
 				)}
@@ -478,78 +502,21 @@ function CompanyContacts({
 	return (
 		<>
 			{form}
-			<SimpleTable variant="panel" columns={CONTACT_COLUMNS}>
-				{company.contacts.map((contact) => {
-					const isPrimary = contact.id === company.primaryContactId;
-					return (
-						<SimpleTableRow
-							key={contact.id}
-							clickable
-							onClick={() => openRecord({ kind: "contact", id: contact.id })}
-						>
-							<TableCell className="w-10 py-2.5 pl-5">
-								<Tooltip>
-									<TooltipTrigger asChild>
-										<Button
-											variant="ghost"
-											size="icon-xs"
-											aria-pressed={isPrimary}
-											disabled={isPrimary || setPrimary.isPending}
-											onClick={(event) => {
-												event.stopPropagation();
-												setPrimary.mutate({
-													companyId: company.id,
-													contactId: contact.id,
-												});
-											}}
-										>
-											<Icon icon={isPrimary ? StarFilled : Star} />
-											<span className="sr-only">
-												{isPrimary ? "Primary contact" : "Make primary"}
-											</span>
-										</Button>
-									</TooltipTrigger>
-									<TooltipContent>
-										{isPrimary ? "Primary contact" : "Make primary"}
-									</TooltipContent>
-								</Tooltip>
-							</TableCell>
-							<TableCell className="truncate px-3 py-2.5 font-medium">
-								<span className="flex min-w-0 items-center gap-2">
-									<PersonAvatar
-										src={contact.imageUrl}
-										name={[contact.firstName, contact.lastName]
-											.filter(Boolean)
-											.join(" ")}
-										email={contact.email}
-										size="sm"
-									/>
-									<span className="truncate">
-										{[contact.firstName, contact.lastName]
-											.filter(Boolean)
-											.join(" ")}
-									</span>
-								</span>
-							</TableCell>
-							<TableCell className="truncate px-3 py-2.5">
-								{contact.title ?? <EmptyCellValue />}
-							</TableCell>
-							<TableCell className="truncate px-3 py-2.5 text-muted-foreground">
-								{contact.email ?? <EmptyCellValue />}
-							</TableCell>
-							<TableCell className="px-3 py-2.5">
-								<OwnerCell owner={contact.owner} />
-							</TableCell>
-						</SimpleTableRow>
-					);
-				})}
-
-				<AddRow
-					label="Add contact"
-					columns={CONTACT_COLUMNS.length}
-					onClick={onAdd}
-				/>
-			</SimpleTable>
+			<CustomerContactSections customer={company} />
+			<div className="flex gap-2 pt-2">
+				<Button
+					variant="ghost"
+					size="sm"
+					onClick={() => {
+						setLinking(false);
+						onAdd();
+					}}
+				>
+					<Icon icon={PlusIcon} data-icon="inline-start" />
+					Add contact
+				</Button>
+				{linkButton}
+			</div>
 		</>
 	);
 }
@@ -582,12 +549,12 @@ function CompanyDeals({
 				{form}
 				{adding ? null : (
 					<DetailSheetEmpty
-						icon={Partnership}
+						icon={HandshakeIcon}
 						title="No deals yet"
 						description={`Nothing is being sold to ${company.name} right now. Open one and it joins the pipeline and the forecast.`}
 						action={
 							<Button variant="outline" size="sm" onClick={onAdd}>
-								<Icon icon={Add} data-icon="inline-start" />
+								<Icon icon={PlusIcon} data-icon="inline-start" />
 								New deal
 							</Button>
 						}
@@ -605,9 +572,14 @@ function CompanyDeals({
 					<SimpleTableRow
 						key={deal.id}
 						clickable
-						onClick={() => openRecord({ kind: "deal", id: deal.id })}
+						onClick={() =>
+							openRecord(
+								{ kind: "deal", id: deal.id },
+								company.deals.map((entry) => ({ kind: "deal", id: entry.id })),
+							)
+						}
 					>
-						<TableCell className="truncate py-2.5 pr-3 pl-5 font-medium">
+						<TableCell className="truncate py-2.5 pr-3 pl-0 font-medium">
 							{deal.name}
 						</TableCell>
 						<TableCell className="px-3 py-2.5">

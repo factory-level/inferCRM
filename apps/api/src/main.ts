@@ -1,20 +1,27 @@
 import { Logger } from "@nestjs/common";
 import { createApp } from "./create-app";
 
+const LOOPBACK_HOST = "127.0.0.1";
+const ANY_HOST = "0.0.0.0";
+
+function localDevHost(): string {
+	const localDev =
+		process.env.CRM_LOCAL_DEV === "1" && process.env.NODE_ENV !== "production";
+	return localDev ? LOOPBACK_HOST : process.env.HOST || ANY_HOST;
+}
+
 async function bootstrap() {
 	const app = await createApp();
 	app.enableShutdownHooks();
 
 	const port = process.env.PORT ?? 3001;
-	// HOST is optional: unset keeps the default (all interfaces); set it (for example 127.0.0.1) to
-	// listen on that address only.
-	const host = process.env.HOST || undefined;
-	await (host ? app.listen(port, host) : app.listen(port));
+	const host = localDevHost();
+	await app.listen(port, host);
 
 	new Logger("Bootstrap").log({
-		message: `API listening on http://${host ?? "localhost"}:${port}`,
+		message: `API listening on http://${host}:${port}`,
 		port: Number(port),
-		host: host ?? "all interfaces",
+		host,
 		environment: process.env.NODE_ENV ?? "development",
 	});
 }

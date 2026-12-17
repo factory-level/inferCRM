@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { db } from "@crm/db";
+import { ENRICHMENT_KINDS, TASK_KINDS } from "@crm/db/agent-tasks";
 import {
 	ENRICHMENT_PAGE,
 	ENRICHMENT_PAGE_MAX,
@@ -11,7 +12,10 @@ import { EnrichmentService } from "../src/enrichment/enrichment.service";
 const suffix = process.env.TEST_RUN_ID ?? "enrichment-queue-spec";
 const email = `queue-${suffix}@example.test`;
 const name = `Queue Co ${suffix}`;
-const kind = "test-queue-split";
+const reason = `queue-spec ${suffix}`;
+const OTHER_KINDS = TASK_KINDS.filter(
+	(kind) => !(ENRICHMENT_KINDS as readonly string[]).includes(kind),
+);
 
 const enrichment = new EnrichmentService(db);
 
@@ -25,7 +29,7 @@ let dueId: string;
 let scheduledId: string;
 
 async function clean() {
-	await db.agentTask.deleteMany({ where: { kind } });
+	await db.agentTask.deleteMany({ where: { reason } });
 	await db.contact.deleteMany({ where: { email } });
 	await db.contact.deleteMany({
 		where: { email: { endsWith: `-${suffix}@example.test` } },
@@ -50,8 +54,8 @@ beforeAll(async () => {
 
 	const due = await db.agentTask.create({
 		data: {
-			kind,
-			reason: "due now",
+			kind: "brand",
+			reason,
 			dueAt: new Date(Date.now() - 60_000),
 			budget: 4,
 			companyId,
@@ -60,8 +64,8 @@ beforeAll(async () => {
 	});
 	const scheduled = await db.agentTask.create({
 		data: {
-			kind,
-			reason: "booked for later",
+			kind: "recheck",
+			reason,
 			dueAt: new Date(Date.now() + 90 * DAY_MS),
 			budget: 4,
 			contactId,
@@ -84,8 +88,8 @@ beforeAll(async () => {
 
 		await db.agentTask.create({
 			data: {
-				kind,
-				reason: "due now",
+				kind: "profile",
+				reason,
 				dueAt: new Date(Date.now() - 60_000),
 				budget: 4,
 				contactId: extra.id,
@@ -153,6 +157,76 @@ describe("what the enrichment widget reads", () => {
 		const queue = await enrichment.queue(ENRICHMENT_PAGE_MAX);
 
 		expect(queue.rows).toHaveLength(Math.min(queue.total, ENRICHMENT_PAGE_MAX));
+	});
+});
+
+describe("what the enrichment widget never shows", () => {
+	const foreignIds: string[] = [];
+
+	beforeAll(async () => {
+		for (const kind of OTHER_KINDS)
+			for (const [dueAt, leasedUntil] of [
+				[new Date(Date.now() - 60_000), new Date(Date.now() + 600_000)],
+				[new Date(Date.now() - 60_000), null],
+				[new Date(Date.now() + 90 * DAY_MS), null],
+			] as const) {
+				const task = await db.agentTask.create({
+					data: { kind, reason, dueAt, leasedUntil, budget: 4, contactId },
+					select: { id: true },
+				});
+				foreignIds.push(task.id);
+			}
+	});
+
+	it("covers every task kind that is not enrichment", () => {
+		expect(OTHER_KINDS).toEqual([
+			"meeting-prep",
+			"workspace-profile",
+			"slack-people-match",
+			"slack-channel-join",
+			"agent-event",
+			"mcp-tool-discovery",
+		]);
+	});
+
+	it("lists no row, due or booked, of another task kind", async () => {
+		const queue = await enrichment.queue(ENRICHMENT_PAGE_MAX);
+		const ids = [
+			...queue.rows.map((row) => row.id),
+			...queue.scheduled.map((row) => row.id),
+		];
+
+		for (const id of foreignIds) expect(ids).not.toContain(id);
+		expect(ids).toContain(dueId);
+		expect(ids).toContain(scheduledId);
+	});
+
+	it("counts only enrichment tasks", async () => {
+		const queue = await enrichment.queue(ENRICHMENT_PAGE_MAX);
+		const enrichmentOnly = {
+			finishedAt: null,
+			kind: { in: [...ENRICHMENT_KINDS] },
+		};
+		const now = new Date();
+
+		expect(queue.total).toBe(
+			await db.agentTask.count({
+				where: {
+					...enrichmentOnly,
+					dueAt: { lte: now },
+					OR: [{ contactId: { not: null } }, { companyId: { not: null } }],
+				},
+			}),
+		);
+		expect(queue.scheduledTotal).toBe(
+			await db.agentTask.count({
+				where: {
+					...enrichmentOnly,
+					dueAt: { gt: now },
+					OR: [{ contactId: { not: null } }, { companyId: { not: null } }],
+				},
+			}),
+		);
 	});
 });
 

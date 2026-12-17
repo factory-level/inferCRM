@@ -22,10 +22,8 @@ const ROW = cn(PROPERTY_ROW, "items-center");
 const LABEL = PROPERTY_LABEL;
 const CONTROL =
 	"h-8 w-full justify-start px-2 font-normal hover:border-input hover:bg-muted/40 border border-transparent";
-const BLOCK_CONTROL = cn(
-	CONTROL,
-	"h-auto min-h-16 items-start whitespace-pre-wrap py-2 text-left leading-5",
-);
+const BLOCK_CONTROL = "hover:border-input hover:bg-muted/40";
+export const EMPTY_DETAIL = "Add value";
 
 export function savingValue(update: {
 	isPending: boolean;
@@ -57,6 +55,8 @@ export function InlineField({
 	suggestion?: React.ReactNode;
 }) {
 	const id = useId();
+	const labelId = `${id}-label`;
+	const valueId = `${id}-value`;
 	const [editing, setEditing] = useState(false);
 	const [draft, setDraft] = useState(value ?? "");
 
@@ -95,6 +95,7 @@ export function InlineField({
 			size="sm"
 			className={CONTROL}
 			disabled={saving}
+			aria-labelledby={`${labelId} ${valueId}`}
 			onClick={() => {
 				setDraft(value ?? "");
 				setEditing(true);
@@ -102,12 +103,12 @@ export function InlineField({
 		>
 			{saving ? <Spinner /> : null}
 			{shown ? (
-				<span className={cn("truncate", sourced && SOURCED_VALUE)}>
+				<span id={valueId} className={cn("truncate", sourced && SOURCED_VALUE)}>
 					{render ? render(shown) : shown}
 				</span>
 			) : (
-				<span className="truncate text-muted-foreground">
-					{placeholder ?? <EmptyCellValue />}
+				<span id={valueId} className="truncate text-muted-foreground">
+					{EMPTY_DETAIL}
 				</span>
 			)}
 		</Button>
@@ -123,7 +124,7 @@ export function InlineField({
 	if (!suggestion) {
 		return (
 			<div className={ROW}>
-				<label htmlFor={id} className={LABEL}>
+				<label id={labelId} htmlFor={id} className={LABEL}>
 					{label}
 				</label>
 				{body}
@@ -133,7 +134,7 @@ export function InlineField({
 
 	return (
 		<div className={cn(ROW, "items-start")}>
-			<label htmlFor={id} className={cn(LABEL, "pt-2")}>
+			<label id={labelId} htmlFor={id} className={cn(LABEL, "pt-2")}>
 				{label}
 			</label>
 			<div className="min-w-0">
@@ -209,7 +210,7 @@ export function InlineTextCell({
 				<span className="truncate">{shown}</span>
 			) : (
 				<span className="truncate text-muted-foreground">
-					{placeholder ?? <EmptyCellValue />}
+					<EmptyCellValue />
 				</span>
 			)}
 		</Button>
@@ -240,6 +241,7 @@ export function InlineTextArea({
 	if (editing) {
 		return (
 			<Textarea
+				variant="flush"
 				aria-label={label}
 				autoFocus
 				value={draft}
@@ -265,7 +267,7 @@ export function InlineTextArea({
 	return (
 		<Button
 			variant="ghost"
-			size="sm"
+			size="block-flush"
 			aria-label={label}
 			className={BLOCK_CONTROL}
 			disabled={saving}
@@ -278,9 +280,7 @@ export function InlineTextArea({
 			{shown ? (
 				<span className="min-w-0">{shown}</span>
 			) : (
-				<span className="min-w-0 text-muted-foreground">
-					{placeholder ?? <EmptyCellValue />}
-				</span>
+				<span className="min-w-0 text-muted-foreground">{EMPTY_DETAIL}</span>
 			)}
 		</Button>
 	);
@@ -291,7 +291,7 @@ export function InlineDateField({
 	value,
 	onSave,
 	saving = false,
-	placeholder = "—",
+	placeholder = EMPTY_DETAIL,
 }: {
 	label: string;
 	value: string | null;

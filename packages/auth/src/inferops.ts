@@ -10,6 +10,17 @@ import {
 import type { GenericOAuthConfig } from "better-auth/plugins/generic-oauth";
 import { z } from "zod";
 import { env } from "./env";
+import {
+	type CompanyApps,
+	companyAppsSchema,
+	crmSwitchPlan,
+	spaceApps,
+} from "./inferops-apps";
+import {
+	type InferopsCrmDecisions,
+	inferopsCrmDecisionsSchema,
+	inferopsCrmPermissions,
+} from "./inferops-permissions";
 import { WORKSPACE_ID } from "./organization";
 import { createSecretBox } from "./secret-box";
 
@@ -63,6 +74,8 @@ export async function requireInferopsConnectorTarget(): Promise<void> {
 		});
 }
 
+export const INFEROPS_SERVICE_EMAIL = "inferops@service.localhost";
+
 const purpose = "inferops-session-v1";
 const decode = (value: string) =>
 	bindingSchema.parse(JSON.parse(box!.decrypt(value, purpose)));
@@ -76,7 +89,6 @@ export function checkInferopsUser(user: z.infer<typeof userSchema>) {
 		!cfg ||
 		user.tenantId !== cfg.tenantId ||
 		!space ||
-		space.deniedPermissions.length ||
 		!["owner", "admin", "member", "viewer"].includes(space.role)
 	) {
 		throw new APIError("FORBIDDEN", {
@@ -85,8 +97,6 @@ export function checkInferopsUser(user: z.infer<typeof userSchema>) {
 	}
 	return {
 		user,
-		canWrite: space.role !== "viewer",
-		canManage: space.role === "owner" || space.role === "admin",
 		role: space.role,
 	};
 }
@@ -102,6 +112,56 @@ async function request(path: string, init: RequestInit) {
 	return response;
 }
 
+async function admitInferopsUser(grant: z.infer<typeof bindingSchema>) {
+	const admission = checkInferopsUser(grant.user);
+	let response: Response;
+	try {
+		response = await request(
+			`/auth/permissions?permissions=${encodeURIComponent(inferopsCrmPermissions.join(","))}`,
+			{
+				headers: {
+					authorization: `Bearer ${grant.token}`,
+					"x-space-id": env.inferops!.spaceId,
+				},
+			},
+		);
+	} catch {
+		throw new APIError("SERVICE_UNAVAILABLE", {
+			message: "Company permission checks are unavailable.",
+		});
+	}
+	if (!response.ok)
+		throw new APIError(
+			response.status === 401
+				? "UNAUTHORIZED"
+				: response.status === 403
+					? "FORBIDDEN"
+					: "SERVICE_UNAVAILABLE",
+			{
+				message: `Company permission check failed (${response.status}).`,
+			},
+		);
+	let permissions: InferopsCrmDecisions;
+	try {
+		permissions = inferopsCrmDecisionsSchema(
+			env.inferops!.spaceId,
+			admission.role,
+		).parse(await response.json());
+	} catch {
+		throw new APIError("SERVICE_UNAVAILABLE", {
+			message: "Company permission response is invalid for this CRM Space.",
+		});
+	}
+	return {
+		...admission,
+		permissions,
+		canWrite: inferopsCrmPermissions.some(
+			(p) => /:(create|update|archive)$/.test(p) && permissions[p],
+		),
+		canManage: permissions["crm:manage"],
+	};
+}
+
 export const inferopsProvider: GenericOAuthConfig | null = env.inferops
 	? {
 			providerId: "inferops",
@@ -110,7 +170,7 @@ export const inferopsProvider: GenericOAuthConfig | null = env.inferops
 			authorizationUrl: `${env.inferops.issuer}/authorize`,
 			tokenUrl: `${env.inferops.issuer}/auth/token`,
 			redirectURI: `${env.apiUrl}/api/auth/oauth2/callback/inferops`,
-			getToken: async ({ code, codeVerifier, redirectURI }) => {
+			getToken: async ({ code, codeVerifier }) => {
 				if (!codeVerifier) throw new Error("Missing PKCE verifier");
 				const response = await request("/auth/token", {
 					method: "POST",
@@ -119,7 +179,7 @@ export const inferopsProvider: GenericOAuthConfig | null = env.inferops
 						clientId: "infercrm",
 						code,
 						codeVerifier,
-						redirectUri: redirectURI,
+						redirectUri: `${env.apiUrl}/api/auth/oauth2/callback/inferops`,
 					}),
 				});
 				if (!response.ok)
@@ -169,13 +229,13 @@ export async function bindInferopsSession(session: {
 		},
 	});
 	if (!account) throw new APIError("UNAUTHORIZED");
-	const { role } = checkInferopsUser(grant.user);
+	checkInferopsUser(grant.user);
 	await db.inferopsSession.create({
 		data: { sessionId: session.id, credentials },
 	});
 	await db.member.updateMany({
 		where: { userId: session.userId, organizationId: WORKSPACE_ID },
-		data: { role: role === "owner" || role === "admin" ? role : "member" },
+		data: { role: "member" },
 	});
 }
 
@@ -194,7 +254,7 @@ export async function validateInferopsSession(
 			where: { id: apiKey.referenceId },
 			select: { email: true },
 		});
-		if (service?.email !== "inferops@service.localhost")
+		if (service?.email !== INFEROPS_SERVICE_EMAIL)
 			throw new APIError("FORBIDDEN");
 		return null;
 	}
@@ -251,9 +311,9 @@ export async function validateInferopsSession(
 					throw new APIError("UNAUTHORIZED");
 				grant.user = current.user;
 			}
-			let admission: ReturnType<typeof checkInferopsUser>;
+			let admission: Awaited<ReturnType<typeof admitInferopsUser>>;
 			try {
-				admission = checkInferopsUser(grant.user);
+				admission = await admitInferopsUser(grant);
 			} catch (error) {
 				if (error instanceof APIError) return { denied: error };
 				throw error;
@@ -310,21 +370,19 @@ export const inferopsAfter = createAuthMiddleware(async (ctx) => {
 	}
 });
 
-const socialLinkBody = z.object({ provider: z.enum(["google", "microsoft"]) });
-const genericLinkBody = z.object({ providerId: z.literal("slack") });
-const companySignInBody = z.object({ providerId: z.literal("inferops") });
+const socialLinkBody = z.object({
+	provider: z.enum(["google", "microsoft", "slack"]),
+});
+const companySignInBody = z.object({ provider: z.literal("inferops") });
 
 export const inferopsBefore = createAuthMiddleware(async (ctx) => {
 	if (!env.inferops || !ctx.request) return;
 	const connector =
 		(ctx.path === "/link-social" &&
 			socialLinkBody.safeParse(ctx.body).success) ||
-		(ctx.path === "/oauth2/link" &&
-			genericLinkBody.safeParse(ctx.body).success) ||
 		(ctx.path === "/callback/:id" &&
-			["google", "microsoft"].includes(ctx.params?.id ?? "")) ||
-		(ctx.path === "/oauth2/callback/:providerId" &&
-			ctx.params?.providerId === "slack");
+			["google", "microsoft", "slack"].includes(ctx.params?.id ?? "")) ||
+		ctx.path === "/oauth2/callback/slack";
 	if (connector) {
 		const session = await getSessionFromCtx(ctx, { disableCookieCache: true });
 		if (!session) throw new APIError("UNAUTHORIZED");
@@ -339,7 +397,7 @@ export const inferopsBefore = createAuthMiddleware(async (ctx) => {
 		return;
 	}
 	if (
-		ctx.path === "/sign-in/oauth2" &&
+		ctx.path === "/sign-in/social" &&
 		!companySignInBody.safeParse(ctx.body).success
 	)
 		throw new APIError("FORBIDDEN", { message: "Use your company sign-in." });
@@ -350,15 +408,11 @@ export const inferopsBefore = createAuthMiddleware(async (ctx) => {
 		}
 		return;
 	}
-	if (
-		ctx.path === "/oauth2/callback/:providerId" &&
-		ctx.params?.providerId === "inferops"
-	)
-		return;
+	if (ctx.path === "/callback/:id" && ctx.params?.id === "inferops") return;
 	if (
 		![
 			"/get-session",
-			"/sign-in/oauth2",
+			"/sign-in/social",
 			"/oauth2/callback/inferops",
 			"/error",
 			"/ok",
@@ -370,38 +424,16 @@ export const inferopsBefore = createAuthMiddleware(async (ctx) => {
 	}
 });
 
-const appUrlSchema = z
-	.string()
-	.url()
-	.refine((value) => {
-		const url = new URL(value);
-		return (
-			!url.username &&
-			!url.password &&
-			(url.protocol === "https:" ||
-				(url.protocol === "http:" &&
-					["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)))
-		);
-	});
-const companyAppsSchema = z.object({
-	tenantId: z.string(),
-	name: z.string(),
-	pod: z
-		.object({
-			inferlab: appUrlSchema.optional(),
-			inferos: appUrlSchema,
-			work: appUrlSchema.optional(),
-			crm: appUrlSchema.optional(),
-		})
-		.nullable(),
-});
-
-export async function inferopsCompanyApps(sessionId: string, userId: string) {
+async function companyAppsFor(
+	sessionId: string,
+	userId: string,
+): Promise<{ apps: CompanyApps; token: string } | null> {
 	if (!env.inferops) return null;
 	await validateInferopsSession(sessionId, userId);
 	const row = await db.inferopsSession.findUnique({ where: { sessionId } });
 	if (!row) return null;
 	const grant = decode(row.credentials);
+	if (grant.issuer !== env.inferops.issuer) throw new APIError("UNAUTHORIZED");
 	const response = await request("/auth/company", {
 		headers: { authorization: `Bearer ${grant.token}` },
 	});
@@ -412,5 +444,103 @@ export async function inferopsCompanyApps(sessionId: string, userId: string) {
 		apps.tenantId !== grant.user.tenantId
 	)
 		return null;
-	return { name: apps.name, pod: apps.pod };
+	return { apps, token: grant.token };
+}
+
+export async function inferopsCompanyApps(sessionId: string, userId: string) {
+	const found = await companyAppsFor(sessionId, userId);
+	if (!found || !env.inferops) return null;
+	return spaceApps(found.apps, env.inferops.spaceId);
+}
+
+const activeSpaceSchema = z.object({
+	activeSpaceId: z.string(),
+	activeSpaceVersion: z.string().regex(/^[0-9]+$/),
+});
+const refusalSchema = z.object({
+	error: z.object({ message: z.string() }),
+});
+
+export type ActiveSpaceSwitch =
+	| {
+			ok: true;
+			plan: ReturnType<typeof crmSwitchPlan>;
+			activeSpaceId: string;
+			activeSpaceVersion: string;
+	  }
+	| { ok: false; status: number; message: string };
+
+export async function inferopsSwitchActiveSpace(
+	sessionId: string,
+	userId: string,
+	spaceId: string,
+): Promise<ActiveSpaceSwitch> {
+	const found = await companyAppsFor(sessionId, userId);
+	if (!found || !env.inferops)
+		return {
+			ok: false,
+			status: 503,
+			message: "Your company account is unavailable.",
+		};
+	const response = await request("/auth/active-space", {
+		method: "PUT",
+		headers: {
+			authorization: `Bearer ${found.token}`,
+			"content-type": "application/json",
+		},
+		body: JSON.stringify({ spaceId }),
+	});
+	if (!response.ok) {
+		const refusal = refusalSchema.safeParse(
+			await response.json().catch(() => null),
+		);
+		return {
+			ok: false,
+			status: response.status,
+			message: refusal.success
+				? refusal.data.error.message
+				: `The Space switch failed (${response.status}).`,
+		};
+	}
+	const stored = activeSpaceSchema.parse(await response.json());
+	return {
+		ok: true,
+		plan: crmSwitchPlan(found.apps, spaceId, env.inferops.spaceId),
+		activeSpaceId: stored.activeSpaceId,
+		activeSpaceVersion: stored.activeSpaceVersion,
+	};
+}
+
+export async function isInferopsServiceCaller(
+	sessionId: string,
+	userId: string,
+): Promise<boolean> {
+	const apiKey = await db.apikey.findUnique({
+		where: { id: sessionId },
+		select: { referenceId: true },
+	});
+	if (!apiKey || apiKey.referenceId !== userId) return false;
+	const service = await db.user.findUnique({
+		where: { id: userId },
+		select: { email: true },
+	});
+	return service?.email === INFEROPS_SERVICE_EMAIL;
+}
+
+export async function inferopsRequestAs(
+	sessionId: string,
+	userId: string,
+	path: string,
+	init: RequestInit = {},
+): Promise<Response | null> {
+	if (!env.inferops) return null;
+	await validateInferopsSession(sessionId, userId);
+	const row = await db.inferopsSession.findUnique({ where: { sessionId } });
+	if (!row) return null;
+	const grant = decode(row.credentials);
+	if (grant.issuer !== env.inferops.issuer) throw new APIError("UNAUTHORIZED");
+	const headers = new Headers(init.headers);
+	headers.set("authorization", `Bearer ${grant.token}`);
+	headers.set("x-space-id", env.inferops.spaceId);
+	return request(path, { ...init, headers });
 }

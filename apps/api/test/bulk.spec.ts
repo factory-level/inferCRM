@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { db } from "@crm/db";
+import { DEFAULT_STAGE_IDS } from "@crm/db/pipeline";
 import { AgentQueueService } from "../src/agent/agent-queue.service";
 import type { AgentTriggerService } from "../src/agent/agent-trigger.service";
 import { CompaniesService } from "../src/companies/companies.service";
@@ -242,7 +243,7 @@ describe("moving a selection of deals to a stage", () => {
 		let refused: Error | null = null;
 		try {
 			await deals.bulkSetStage(
-				{ ids: [deal.id], stage: "CLOSED_LOST" },
+				{ ids: [deal.id], stageId: DEFAULT_STAGE_IDS.closedLost },
 				ownerId,
 			);
 		} catch (cause) {
@@ -253,9 +254,9 @@ describe("moving a selection of deals to a stage", () => {
 		expect(
 			await db.deal.findUnique({
 				where: { id: deal.id },
-				select: { stage: true },
+				select: { stageId: true },
 			}),
-		).toEqual({ stage: "DEMO_BOOKED" });
+		).toEqual({ stageId: DEFAULT_STAGE_IDS.demoBooked });
 	});
 
 	it("writes the one reason onto every deal's timeline", async () => {
@@ -274,7 +275,7 @@ describe("moving a selection of deals to a stage", () => {
 			await deals.bulkSetStage(
 				{
 					ids: [first.id, second.id],
-					stage: "CLOSED_LOST",
+					stageId: DEFAULT_STAGE_IDS.closedLost,
 					closedReason: "Budget pulled",
 				},
 				ownerId,
@@ -289,10 +290,12 @@ describe("moving a selection of deals to a stage", () => {
 
 		const closed = await db.deal.findMany({
 			where: { id: { in: [first.id, second.id] } },
-			select: { stage: true, closedReason: true, closedAt: true },
+			select: { stageId: true, closedReason: true, closedAt: true },
 		});
 
-		expect(closed.every((deal) => deal.stage === "CLOSED_LOST")).toBe(true);
+		expect(
+			closed.every((deal) => deal.stageId === DEFAULT_STAGE_IDS.closedLost),
+		).toBe(true);
 		expect(closed.every((deal) => deal.closedReason === "Budget pulled")).toBe(
 			true,
 		);

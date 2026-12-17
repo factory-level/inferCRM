@@ -1,30 +1,35 @@
 import "@crm/ui/globals.css";
-import { Toaster } from "@crm/ui/components/sonner";
 import { TooltipProvider } from "@crm/ui/components/tooltip";
 import { cn } from "@crm/ui/lib/utils";
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { NuqsAdapter } from "nuqs/adapters/next/app";
+import { Suspense } from "react";
+import { AppToaster } from "@/components/app-toaster";
 import { LocalDateTimeHydrator } from "@/components/local-date-time";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TRPCReactProvider } from "@/lib/trpc/client";
 
-const fontSans = Geist({
+const fontSans = localFont({
+	src: "./fonts/geist-latin-wght-normal.woff2",
+	weight: "100 900",
 	variable: "--font-geist-sans",
-	subsets: ["latin"],
 });
 
-const fontMono = Geist_Mono({
-	variable: "--font-geist-mono",
-	subsets: ["latin"],
+const fontMono = localFont({
+	src: "./fonts/jetbrains-mono-latin-wght-normal.woff2",
+	weight: "100 800",
+	variable: "--font-jetbrains-mono",
 });
 
 export const metadata: Metadata = {
+	applicationName: "InferCRM",
 	title: {
-		default: "Comp AI - CRM",
-		template: "%s · Comp AI CRM",
+		default: "InferCRM",
+		template: "%s · InferCRM",
 	},
-	description: "Customer Relationship Management for Comp AI",
+	description:
+		"Manage contacts, companies, deals and customer conversations in InferCRM.",
 	icons: {
 		icon: [
 			{ url: "/favicon.svg", type: "image/svg+xml" },
@@ -51,7 +56,9 @@ export default function RootLayout({
 					<TRPCReactProvider>
 						<ThemeProvider>
 							<TooltipProvider>{children}</TooltipProvider>
-							<Toaster richColors />
+							<Suspense>
+								<AppToaster />
+							</Suspense>
 						</ThemeProvider>
 					</TRPCReactProvider>
 				</NuqsAdapter>

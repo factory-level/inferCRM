@@ -2,8 +2,8 @@
 
 import Checkmark from "@carbon/icons-react/es/Checkmark";
 import Copy from "@carbon/icons-react/es/Copy";
-import ClaudeLogo from "@crm/ui/components/brand-logos/claude";
 import { Button } from "@crm/ui/components/button";
+import { Textarea } from "@crm/ui/components/textarea";
 import { useState } from "react";
 import { type CtaLocation, captureLanding } from "./analytics";
 
@@ -16,35 +16,47 @@ const SETUP_PROMPT =
  * for, taking the prompt is what getting started means.
  */
 export function SetupPromptButton({ location }: { location: CtaLocation }) {
-	const [copied, setCopied] = useState(false);
+	const [status, setStatus] = useState<"idle" | "copied" | "manual">("idle");
+	const copied = status === "copied";
+	const Icon = copied ? Checkmark : Copy;
 
 	async function copy() {
-		await navigator.clipboard.writeText(SETUP_PROMPT);
+		if (copied) return;
+		try {
+			await navigator.clipboard.writeText(SETUP_PROMPT);
+		} catch {
+			setStatus("manual");
+			return;
+		}
 		captureLanding("setup_prompt_copied", location);
-		setCopied(true);
-		setTimeout(() => setCopied(false), 2000);
+		setStatus("copied");
+		setTimeout(() => setStatus("idle"), 2000);
 	}
 
 	return (
-		<Button
-			variant="outline"
-			size="xl"
-			onClick={copy}
-			aria-label="Copy the setup prompt"
-		>
-			<ClaudeLogo data-icon="inline-start" className="size-4" />
-			{copied ? "Copied to clipboard" : "Copy the setup prompt"}
-			{copied ? (
-				<Checkmark
-					data-icon="inline-end"
-					className="ml-1.5 size-3.5 text-primary"
-				/>
-			) : (
-				<Copy
-					data-icon="inline-end"
-					className="ml-1.5 size-3.5 text-muted-foreground"
-				/>
+		<>
+			<Button size="xl" onClick={copy}>
+				<Icon data-icon="inline-start" className="size-4" />
+				<span aria-live="polite">
+					{copied ? "Copied to clipboard" : "Copy the setup prompt"}
+				</span>
+			</Button>
+			{status === "manual" && (
+				<label
+					htmlFor={`setup-prompt-${location}`}
+					className="flex w-full flex-col gap-2 text-sm"
+				>
+					<span role="status">
+						Clipboard access failed. Copy this prompt manually.
+					</span>
+					<Textarea
+						id={`setup-prompt-${location}`}
+						readOnly
+						value={SETUP_PROMPT}
+						onFocus={(event) => event.currentTarget.select()}
+					/>
+				</label>
 			)}
-		</Button>
+		</>
 	);
 }

@@ -1,4 +1,4 @@
-import { ActivityType, db, EmailDirection } from "@crm/db";
+import { ActivityType, db, EmailDirection, StageOutcome } from "@crm/db";
 import { z } from "zod";
 import { isDerivedName } from "./names";
 
@@ -157,7 +157,7 @@ export async function readCompanyHistory(
 				select: {
 					id: true,
 					name: true,
-					stage: true,
+					stage: { select: { name: true, outcome: true } },
 					amount: true,
 					currency: true,
 					expectedCloseDate: true,
@@ -281,7 +281,7 @@ export async function readCompanyHistory(
 		notes,
 		stats: {
 			people: peopleCount,
-			openDeals: deals.filter((deal) => isOpen(deal.stage)).length,
+			openDeals: deals.filter((deal) => isOpen(deal.stage.outcome)).length,
 			emails: emailCount,
 			meetings: meetingCount,
 			theyReplied: lastInbound !== null,
@@ -352,7 +352,7 @@ export async function readDealHistory(
 			id: true,
 			name: true,
 			description: true,
-			stage: true,
+			stage: { select: { name: true, outcome: true } },
 			stageChangedAt: true,
 			amount: true,
 			currency: true,
@@ -468,14 +468,15 @@ export async function readDealHistory(
 		]);
 
 	const now = new Date();
+	const stageNames = await stageNamesFor(stageChanges);
 
 	return {
 		deal: {
 			id: deal.id,
 			name: deal.name,
 			description: deal.description,
-			stage: deal.stage,
-			open: isOpen(deal.stage),
+			stage: deal.stage.name,
+			open: isOpen(deal.stage.outcome),
 			daysInStage: daysSince(deal.stageChangedAt, now),
 			stageChangedAt: deal.stageChangedAt.toISOString(),
 			amount: deal.amount === null ? null : Number(deal.amount),
@@ -497,8 +498,9 @@ export async function readDealHistory(
 		stageHistory: stageChanges.map((change) => {
 			const meta = stageChangeMeta.parse(change.meta);
 			return {
-				from: meta.from,
-				to: meta.to,
+				from:
+					meta.from === null ? null : (stageNames.get(meta.from) ?? meta.from),
+				to: meta.to === null ? null : (stageNames.get(meta.to) ?? meta.to),
 				at: change.createdAt.toISOString(),
 			};
 		}),
@@ -529,12 +531,25 @@ export async function readDealHistory(
 	};
 }
 
-function isOpen(stage: string): boolean {
-	return (
-		stage !== "CLOSED_WON" &&
-		stage !== "CLOSED_LOST" &&
-		stage !== "UNQUALIFIED_TO_BUY"
-	);
+function isOpen(outcome: StageOutcome): boolean {
+	return outcome === StageOutcome.OPEN;
+}
+
+async function stageNamesFor(
+	changes: readonly { meta: unknown }[],
+): Promise<Map<string, string>> {
+	const ids = new Set<string>();
+	for (const change of changes) {
+		const meta = stageChangeMeta.parse(change.meta);
+		if (meta.from) ids.add(meta.from);
+		if (meta.to) ids.add(meta.to);
+	}
+	if (ids.size === 0) return new Map();
+	const stages = await db.pipelineStage.findMany({
+		where: { id: { in: [...ids] } },
+		select: { id: true, name: true },
+	});
+	return new Map(stages.map((stage) => [stage.id, stage.name]));
 }
 
 async function recentNotes(
@@ -621,7 +636,7 @@ function toAccountMeeting(
 function toCompanyDeal(deal: {
 	id: string;
 	name: string;
-	stage: string;
+	stage: { name: string; outcome: StageOutcome };
 	amount: unknown;
 	currency: string;
 	expectedCloseDate: Date | null;
@@ -634,8 +649,8 @@ function toCompanyDeal(deal: {
 	return {
 		id: deal.id,
 		name: deal.name,
-		stage: deal.stage,
-		open: isOpen(deal.stage),
+		stage: deal.stage.name,
+		open: isOpen(deal.stage.outcome),
 		amount: deal.amount === null ? null : Number(deal.amount),
 		currency: deal.currency,
 		expectedCloseDate: deal.expectedCloseDate?.toISOString() ?? null,

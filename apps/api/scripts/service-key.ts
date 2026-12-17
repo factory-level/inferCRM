@@ -121,13 +121,15 @@ async function provision(): Promise<void> {
 	await issueAndWrite(userId, "provisioned");
 }
 
-/** The provisioned service account's user id, checked as `provision` left it: the only member, as member. */
 async function provisionedAccount(email: string): Promise<string> {
 	onlyThisAddress(email);
 	const status = await serviceAccountStatus(db, email);
-	if (status.members !== 1 || status.serviceRole !== "member") {
+	if (
+		(status.members !== 1 && !status.managedMembers) ||
+		status.serviceRole !== "member"
+	) {
 		throw new ServiceAccountError(
-			`the service account isn't this instance's only member with role member (${status.members} member(s), role ${status.serviceRole}); provision it first`,
+			`the service account requires role member and no unmanaged members (${status.members} member(s), role ${status.serviceRole}); provision it first`,
 		);
 	}
 	if (status.otherKeys > 0) {

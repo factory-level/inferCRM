@@ -15,11 +15,10 @@ import { usePrefetchRecord } from "@/components/crm/record-sheet/record-prefetch
 import { useOpenRecord } from "@/components/crm/record-sheet/record-stack";
 import { LocalDay } from "@/components/local-date-time";
 import type { DealListItem, DealListResult } from "@/lib/agent-transcript";
-import { DEAL_STAGE_OPTIONS } from "@/lib/deal-stage";
 
 const COLUMNS: SimpleTableColumn[] = [
 	{ id: "deal", header: "Deal", width: "w-[20%]" },
-	{ id: "company", header: "Company", width: "w-[18%]" },
+	{ id: "company", header: "Customer", width: "w-[18%]" },
 	{ id: "stage", header: "Stage", width: "w-[18%]" },
 	{
 		id: "amount",
@@ -62,7 +61,15 @@ export function DealListResultTable({ result }: { result: DealListResult }) {
 							<SimpleTableRow
 								key={deal.id}
 								clickable
-								onClick={() => openRecord(record)}
+								onClick={() =>
+									openRecord(
+										record,
+										result.deals.map((entry) => ({
+											kind: "deal",
+											id: entry.id,
+										})),
+									)
+								}
 								onFocus={() => prefetchRecord(record)}
 								onMouseEnter={() => prefetchRecord(record)}
 							>
@@ -75,7 +82,7 @@ export function DealListResultTable({ result }: { result: DealListResult }) {
 									<CompanyCell company={deal.company} />
 								</TableCell>
 								<TableCell className="overflow-hidden px-3 py-3">
-									<Stage stage={deal.stage} />
+									<Stage deal={deal} />
 								</TableCell>
 								<TableCell className="overflow-hidden px-3 py-3 text-right">
 									{deal.amount === null ? (
@@ -117,7 +124,11 @@ export function DealListResultTable({ result }: { result: DealListResult }) {
 				)}
 			</SimpleTable>
 			<div className="flex flex-wrap items-center justify-between gap-3 text-muted-foreground text-xs">
-				<span>{tableMeta(result)}</span>
+				<span className="flex flex-wrap gap-x-3">
+					{tableMeta(result).map((detail) => (
+						<span key={detail}>{detail}</span>
+					))}
+				</span>
 				<span>
 					As of <LocalDay date={result.asOf} />
 				</span>
@@ -126,14 +137,13 @@ export function DealListResultTable({ result }: { result: DealListResult }) {
 	);
 }
 
-function Stage({ stage }: { stage: string }) {
-	const option = DEAL_STAGE_OPTIONS.find(
-		(candidate) => candidate.value === stage,
-	);
-	return option ? (
-		<DealStageIndicator stage={option.value} />
+function Stage({ deal }: { deal: DealListItem }) {
+	return deal.outcome ? (
+		<DealStageIndicator
+			stage={{ name: deal.stage, outcome: deal.outcome, position: 1 }}
+		/>
 	) : (
-		<span className="text-muted-foreground">{humaniseStage(stage)}</span>
+		<span className="text-muted-foreground">{humaniseStage(deal.stage)}</span>
 	);
 }
 
@@ -147,7 +157,7 @@ function tableTitle(result: DealListResult): string {
 		: `${count} ${stale}${status}deal${count === 1 ? "" : "s"}`;
 }
 
-function tableMeta(result: DealListResult): string {
+function tableMeta(result: DealListResult): string[] {
 	const details = [
 		`${result.deals.length} deal${result.deals.length === 1 ? "" : "s"}`,
 		pipelineTotal(result.deals),
@@ -157,7 +167,7 @@ function tableMeta(result: DealListResult): string {
 		result.hasMore ? "More results available" : null,
 	].filter((detail): detail is string => Boolean(detail));
 
-	return details.join(" · ");
+	return details;
 }
 
 function humaniseStage(stage: string): string {

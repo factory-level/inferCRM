@@ -1,15 +1,17 @@
 "use client";
 
-import { DealStage } from "@crm/db/enums";
+import { IndicatorDot } from "@crm/ui/components/status-indicator";
 import { cn } from "@crm/ui/lib/utils";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { DealStageIndicator } from "@/components/crm/deal-stage";
-import { dealStageLabel, isClosedStage, OPEN_STAGES } from "@/lib/deal-stage";
+import {
+	type DealStage,
+	dealStageTone,
+	isLosingStage,
+	useStageOptions,
+} from "@/lib/deal-stage";
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
-
-const RAIL = [...OPEN_STAGES, DealStage.CLOSED_WON] as readonly DealStage[];
 
 export function StageStepper({
 	dealId,
@@ -31,35 +33,58 @@ export function StageStepper({
 		}),
 	);
 
-	const exited = isClosedStage(stage) && stage !== DealStage.CLOSED_WON;
-	const steps = exited ? OPEN_STAGES : RAIL;
-	const currentIndex = steps.indexOf(stage);
+	const options = useStageOptions(stage.pipelineId);
+	const open = options.filter((option) => option.outcome === "OPEN");
+	const won =
+		stage.outcome === "WON"
+			? stage
+			: options.find((option) => option.outcome === "WON");
+	const exited = isLosingStage(stage);
+	const rail = won ? [...open, won] : open;
+	const steps =
+		exited || rail.some((step) => step.id === stage.id)
+			? exited
+				? open
+				: rail
+			: [...open, stage];
+	const currentIndex = steps.findIndex((step) => step.id === stage.id);
 
 	return (
 		<ol className="flex w-full gap-1">
 			{steps.map((option, index) => {
 				const reached = !exited && index <= currentIndex;
-				const current = !exited && option === stage;
+				const current = !exited && option.id === stage.id;
 				return (
-					<li key={option} className="flex min-w-0 flex-1">
+					<li key={option.id} className="flex min-w-0 flex-1">
 						<button
 							type="button"
 							aria-current={current ? "step" : undefined}
 							disabled={setStage.isPending}
-							onClick={() => setStage.mutate({ id: dealId, stage: option })}
+							onClick={() =>
+								setStage.mutate({ id: dealId, stageId: option.id })
+							}
 							className={cn(
-								"min-w-0 flex-1 border-t-2 pt-2 text-left text-xs transition-colors disabled:pointer-events-none disabled:opacity-50",
+								"group/step flex min-w-0 flex-1 flex-col gap-2 rounded-xs text-left text-xs outline-none transition-colors focus-visible:shadow-focus disabled:pointer-events-none disabled:opacity-50",
 								reached
-									? "border-foreground text-foreground"
-									: "border-border text-muted-foreground hover:border-muted-foreground hover:text-foreground",
+									? "text-foreground"
+									: "text-muted-foreground hover:text-foreground",
 								current && "font-medium",
 							)}
 						>
-							<span className="block truncate">
-								{current && option === DealStage.CLOSED_WON ? (
-									<DealStageIndicator stage={stage} className="text-xs" />
+							<span
+								aria-hidden
+								className={cn(
+									"h-1.5 rounded-full transition-colors",
+									reached
+										? "bg-foreground"
+										: "bg-foreground/10 group-hover/step:bg-foreground/30",
+								)}
+							/>
+							<span className="text-pretty wrap-break-word leading-4">
+								{current && option.outcome === "WON" ? (
+									<StageOutcome stage={stage} />
 								) : (
-									dealStageLabel(option)
+									option.name
 								)}
 							</span>
 						</button>
@@ -69,11 +94,25 @@ export function StageStepper({
 
 			{exited ? (
 				<li className="flex min-w-0 flex-1">
-					<div className="min-w-0 flex-1 border-foreground border-t-2 pt-2">
-						<DealStageIndicator stage={stage} className="text-xs" />
+					<div className="flex min-w-0 flex-1 flex-col gap-2 text-xs leading-4">
+						<span aria-hidden className="h-1.5 rounded-full bg-foreground" />
+						<StageOutcome stage={stage} />
 					</div>
 				</li>
 			) : null}
 		</ol>
+	);
+}
+
+function StageOutcome({ stage }: { stage: DealStage }) {
+	return (
+		<span className="flex min-w-0 items-baseline gap-1.5">
+			<IndicatorDot
+				tone={dealStageTone(stage)}
+				aria-hidden="true"
+				className="translate-y-px"
+			/>
+			<span className="text-pretty wrap-break-word">{stage.name}</span>
+		</span>
 	);
 }

@@ -1,10 +1,12 @@
-import Close from "@carbon/icons-react/es/Close";
-import MagicWand from "@carbon/icons-react/es/MagicWand";
-import OverflowMenuVertical from "@carbon/icons-react/es/OverflowMenuVertical";
-import Renew from "@carbon/icons-react/es/Renew";
-import Send from "@carbon/icons-react/es/Send";
 import Logo from "@crm/ui/components/logo";
 import { cn } from "@crm/ui/lib/utils";
+import {
+	ArrowUpIcon,
+	EllipsisVerticalIcon,
+	RefreshCwIcon,
+	WandSparklesIcon,
+	XIcon,
+} from "lucide-react";
 import Image from "next/image";
 import { OWNER } from "./companies";
 import { CompanyMark } from "./company-mark";
@@ -20,7 +22,7 @@ const TABS = [
 const STATS = [
 	{ label: "Open pipeline", value: "$0" },
 	{ label: "Open deals", value: "0" },
-	{ label: "Next close", value: "—", muted: true },
+	{ label: "Next close", value: "", muted: true },
 ];
 
 const QUESTIONS = [
@@ -35,7 +37,7 @@ const QUESTIONS = [
  */
 export function CompanySheet() {
 	return (
-		<div className="absolute inset-y-0 right-[1.5px] flex w-[814px] flex-col border-border border-l bg-card shadow-lg">
+		<div className="absolute inset-y-0 right-0 flex w-[814px] flex-col border-border border-l bg-card shadow-lg">
 			<SheetHeader />
 			<SheetStats />
 			<SheetTabs />
@@ -60,30 +62,31 @@ function SheetHeader({ compact }: { compact?: boolean }) {
 					<p className="mb-0.5 font-medium text-lg/[125%] tracking-[-0.45px]">
 						Comp AI
 					</p>
-					<p className="text-muted-foreground text-xs/[162.5%]">
-						trycomp.ai · Compliance
+					<p className="flex gap-x-3 text-muted-foreground text-xs/[162.5%]">
+						<span>trycomp.ai</span>
+						<span>Compliance</span>
 					</p>
 				</div>
 
 				<div className="flex shrink-0 items-center gap-1">
 					{compact ? null : (
 						<span className="flex h-7 items-center gap-1 rounded-md border border-border bg-muted pr-2.5 pl-1.5 font-medium text-xs/[133%] shadow-2xs">
-							<Renew size={14} className="shrink-0" />
+							<RefreshCwIcon size={14} className="shrink-0" />
 							Re-enrich
 						</span>
 					)}
 					<span className="flex h-7 items-center gap-1 rounded-md bg-primary pr-2.5 pl-1.5 font-medium text-primary-foreground text-xs/[133%] shadow-2xs">
-						<MagicWand size={14} className="shrink-0" />
+						<WandSparklesIcon size={14} className="shrink-0" />
 						Research
 					</span>
 					{compact ? null : (
 						<>
 							<span className="flex size-7 items-center justify-center rounded-md">
-								<OverflowMenuVertical size={16} />
+								<EllipsisVerticalIcon size={16} />
 							</span>
 							<span className="mx-1 h-5 w-px shrink-0 bg-border" />
 							<span className="flex size-7 items-center justify-center rounded-md">
-								<Close size={16} />
+								<XIcon size={16} />
 							</span>
 						</>
 					)}
@@ -170,7 +173,9 @@ function SheetTabs({ compact }: { compact?: boolean }) {
 		<div
 			className={cn(
 				"flex h-8 shrink-0 items-center overflow-clip border-border border-b py-[3px]",
-				compact ? "gap-4 px-4" : "gap-6 px-5",
+				compact
+					? "gap-2 px-2 min-[375px]:gap-4 min-[375px]:px-4"
+					: "gap-6 px-5",
 			)}
 		>
 			{TABS.map((tab) => (
@@ -245,7 +250,7 @@ function SheetComposer({ compact }: { compact?: boolean }) {
 				</span>
 			</div>
 			<span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-border bg-muted">
-				<Send size={14} />
+				<ArrowUpIcon size={14} />
 			</span>
 		</div>
 	);
@@ -258,7 +263,7 @@ function SheetComposer({ compact }: { compact?: boolean }) {
  */
 export function CompanyDrawer() {
 	return (
-		<div className="absolute inset-x-0 bottom-0 flex h-[440px] flex-col overflow-clip rounded-t-xl border-border border-t bg-card shadow-lg">
+		<div className="absolute inset-x-0 bottom-0 flex h-[468px] flex-col overflow-clip rounded-t-xl border-border border-t bg-card shadow-lg">
 			<span className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border" />
 			<SheetHeader compact />
 			<SheetStats compact />

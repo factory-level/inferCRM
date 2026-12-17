@@ -97,6 +97,7 @@ describe("the instance's identity (FAC-263)", () => {
 		}).identity(userId, keyId);
 		expect(identity).toEqual({
 			tenantId: "tenant-1",
+			spaceId: process.env.INFEROPS_SPACE_ID ?? null,
 			environmentId: "stable",
 			caller: {
 				role: "member",

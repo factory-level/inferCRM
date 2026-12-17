@@ -40,8 +40,8 @@ const {
 } = await import("../../src/inferops.ts");
 const callback = {
 	request: new Request("http://localhost/callback"),
-	path: "/oauth2/callback/:providerId",
-	params: { providerId: "slack" },
+	path: "/callback/:id",
+	params: { id: "slack" },
 };
 
 await requireInferopsConnectorTarget();
@@ -69,8 +69,8 @@ if (native) {
 		assert.rejects(() =>
 			inferopsBefore({
 				...callback,
-				path: "/sign-in/oauth2",
-				body: { providerId: "slack" },
+				path: "/sign-in/social",
+				body: { provider: "slack" },
 			}),
 		),
 	);

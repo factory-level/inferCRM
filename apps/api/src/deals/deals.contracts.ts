@@ -1,9 +1,9 @@
-import { DealStage } from "@crm/db";
 import { FIELD_ENTITIES, FIELD_TYPES } from "@crm/db/fields";
 import { z } from "zod";
 import { bulkIdsInput } from "../crm/bulk";
 import { currencyCode } from "../currency/currency.contracts";
 import { recordFieldValues } from "../fields/fields.contracts";
+import { stageOutput } from "../pipelines/pipelines.contracts";
 import { listInput } from "../trpc/list-input";
 
 export const MAX_AMOUNT_CENTS = 99_999_999_999_999;
@@ -26,26 +26,42 @@ export const CLOSING_WINDOWS = [
 
 export type ClosingWindow = (typeof CLOSING_WINDOWS)[number];
 
-export const dealListInput = listInput.extend({
-	status: z.string().default("all"),
-	owner: z.array(z.string()).default([]),
-	stage: z.array(z.string()).default([]),
-	closing: z.array(z.string()).default([]),
-	fields: z.record(z.string(), z.array(z.string())).default({}),
-	archived: z.boolean().default(false),
-});
+export const dealListInput = listInput
+	.extend({
+		status: z.string().default("all"),
+		owner: z.array(z.string()).default([]),
+		stage: z.array(z.string()).default([]),
+		closing: z.array(z.string()).default([]),
+		fields: z.record(z.string(), z.array(z.string())).default({}),
+		archived: z.boolean().default(false),
+		/**
+		 * Only deals created at or after this instant (ISO 8601). With `createdTo`, a created range:
+		 * `total` then counts the deals in it, so a caller counting a period reads one page, not all.
+		 */
+		createdFrom: z.iso.datetime({ offset: true }).optional(),
+		/** Only deals created before this instant (exclusive). */
+		createdTo: z.iso.datetime({ offset: true }).optional(),
+	})
+	.refine(
+		(input) =>
+			input.createdFrom === undefined ||
+			input.createdTo === undefined ||
+			Date.parse(input.createdFrom) <= Date.parse(input.createdTo),
+		{
+			message: "createdFrom must not be after createdTo.",
+			path: ["createdTo"],
+		},
+	);
 
 export type DealListInput = z.infer<typeof dealListInput>;
 
-const stageEnum = z.enum(
-	Object.values(DealStage) as [DealStage, ...DealStage[]],
-);
+const stageId = z.string().min(1, "Choose a stage.");
 
 export const dealCreateInput = z.object({
 	name: z.string().trim().min(1, "A deal needs a name."),
 	companyId: z.string().min(1, "A deal belongs to a company."),
 	ownerId: z.string().min(1, "A deal needs an owner."),
-	stage: stageEnum.optional(),
+	stageId: stageId.optional(),
 	amountCents,
 	currency: currencyCode.optional(),
 	expectedCloseDate: z.string().nullable().optional(),
@@ -75,7 +91,7 @@ export const dealIdInput = z.object({ id: z.string() });
 
 export const setStageInput = z.object({
 	id: z.string(),
-	stage: stageEnum,
+	stageId,
 	closedReason: z.string().trim().optional(),
 });
 
@@ -121,7 +137,7 @@ export const dealBulkOwnerInput = bulkIdsInput.extend({
 export type DealBulkOwnerInput = z.infer<typeof dealBulkOwnerInput>;
 
 export const dealBulkStageInput = bulkIdsInput.extend({
-	stage: stageEnum,
+	stageId,
 	closedReason: z.string().trim().optional(),
 });
 
@@ -196,7 +212,7 @@ const dealContactOutput = dealContactSummaryOutput.extend({
 const dealListRowOutput = z.object({
 	id: z.string(),
 	name: z.string(),
-	stage: stageEnum,
+	stage: stageOutput,
 	currency: z.string(),
 	company: dealCompanyOutput,
 	owner: dealOwnerOutput,
@@ -213,6 +229,13 @@ const dealListRowOutput = z.object({
 export const dealListOutput = z.object({
 	rows: z.array(dealListRowOutput),
 	total: z.number(),
+	/**
+	 * The created range applied, echoed only when the input asked for one. A caller can tell an
+	 * instance that filtered from an older one that ignored the unknown keys and didn't.
+	 */
+	createdRange: z
+		.object({ from: z.string().nullable(), to: z.string().nullable() })
+		.optional(),
 	facetCounts: z.record(z.string(), z.record(z.string(), z.number())),
 	openValueCents: z.number().nullable(),
 	reportingCurrency: z.string(),
@@ -228,7 +251,7 @@ export const dealDetailOutput = z.object({
 	id: z.string(),
 	name: z.string(),
 	description: z.string().nullable(),
-	stage: stageEnum,
+	stage: stageOutput,
 	currency: z.string(),
 	closedReason: z.string().nullable(),
 	company: dealCompanyDetailOutput,
@@ -266,7 +289,7 @@ export type DealMutated = z.infer<typeof dealMutateOutput>;
 
 export const dealSetStageOutput = z.object({
 	id: z.string(),
-	stage: stageEnum,
+	stage: stageOutput,
 	changed: z.boolean(),
 });
 

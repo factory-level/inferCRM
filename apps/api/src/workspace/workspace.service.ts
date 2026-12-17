@@ -111,6 +111,7 @@ export class WorkspaceService {
 		const own = members.find((m) => m.userId === userId);
 		return {
 			tenantId: this.tenantId,
+			spaceId: env.inferops?.spaceId ?? null,
 			environmentId: this.environmentId,
 			caller: {
 				role: own && isWorkspaceRole(own.role) ? own.role : null,
