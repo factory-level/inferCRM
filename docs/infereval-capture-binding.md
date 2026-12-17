@@ -4,7 +4,7 @@ This document binds inferCRM's agents to `@inferlab/infereval-capture` (FAC-451 
 Phase 1 took the inventory. Phase 2 routes every site through the package.
 Capture is off by default and fails closed.
 
-The package is pinned to snapshot `c99b0fa6c` of inferops branch `calv-io-n/infereval-capture-api`.
+The package is pinned to snapshot `c799ace3e` of inferops branch `calv-io-n/infereval-capture-api`.
 `apps/agent/package.json` names it with a `file:` path until the package is published.
 The contract is `docs/agent/architecture/infereval-collection.md` on that branch, under "The final API".
 
@@ -120,7 +120,9 @@ Every hook observation has a key, so an at-least-once redelivery records once.
 | A3 and session limits | Hook `input.requested`, `input.resolved` | `native.event` `input.requested` and `input.resolved`. A question is not an approval. |
 | Subagent call | Hook `actions.requested` with kind `subagent-call` | `run.delegate` records `delegation.started`. The child run takes the parent claim. `delegation.result` records the child's result. |
 
-`AgentAction` rows have no separate events. A run's side effects reach InferEval as the tool results of the tools that write them.
+`run.catalog` receives the full tool schemas. The package applies the canonical bound: at most 150 tools, descriptions cut to 512 characters, a digest for each input schema, and the full schemas only when they all fit. inferCRM does no trimming of its own.
+
+`AgentAction` rows are not yet recorded as `run.action.committed`, `run.action.unknown` or `run.action.undone`. A run's side effects reach InferEval only as the tool results of the tools that write them. No `run.emit` records an action outcome.
 
 ## Ports
 

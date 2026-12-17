@@ -292,6 +292,18 @@ describe("InferEval capture mapping", () => {
 		expect(result.entrypoint).toBe("crm.chat");
 		expect(result.kinds).toContain("run.admitted");
 		expect(result.kinds).toContain("input.prepared");
+		const catalog = events.find((event) => event.kind === "catalog.offered");
+		expect(catalog?.payload.bound).toMatchObject({
+			truncated: false,
+			schemas: "included",
+		});
+		expect(catalog?.payload.tools).toEqual([
+			expect.objectContaining({
+				name: CANONICAL_WORKLOAD.tool.name,
+				input_schema_digest: expect.any(String),
+				input_schema: expect.anything(),
+			}),
+		]);
 	});
 
 	it("records each hook observation once when Eve delivers it twice", async () => {
