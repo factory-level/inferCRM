@@ -40,9 +40,7 @@ async function finish(
 ) {
 	await withRun(observed(ctx, turnId), (run) => {
 		if (cancelled) {
-			run.emit("cancellation.observed", { scope: "turn" }, undefined, {
-				key: "cancellation.observed",
-			});
+			run.cancellation.observed("turn_cancelled");
 		}
 		run.terminal(status, payload);
 		run.seal();
@@ -96,19 +94,14 @@ export default defineHook({
 		},
 
 		async "action.result"(event, ctx) {
-			await withRun(observed(ctx, event.data.turnId), (run) => {
+			await withRun(observed(ctx, event.data.turnId), (run, open) => {
 				const { result, status, error } = event.data;
+				if (open.settled.has(result.callId)) return;
 				if (result.kind === "subagent-result") {
-					run.emit(
-						"delegation.result",
-						{
-							status,
-							subagent: result.subagentName,
-							output: result.output,
-						},
-						{ call_id: result.callId },
-						{ key: `delegation.result:${result.callId}` },
-					);
+					run.delegation.result(result.callId, {
+						status,
+						result: result.output,
+					});
 					return;
 				}
 				const name =
@@ -164,7 +157,13 @@ export default defineHook({
 					const input = open.inputs.get(resolution.requestId);
 					const decision = decisionOf(resolution.outcome);
 					if (input && resolution.kind === "tool-approval" && decision) {
-						run.approval.answered(input.callId, decision);
+						run.approval.answered(
+							input.callId,
+							decision,
+							decision === "approved" || decision === "declined"
+								? { decided_by: { kind: "principal" } }
+								: {},
+						);
 						continue;
 					}
 					run.emit(

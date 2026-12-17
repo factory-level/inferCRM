@@ -4,7 +4,7 @@ This document binds inferCRM's agents to `@inferlab/infereval-capture` (FAC-451 
 Phase 1 took the inventory. Phase 2 routes every site through the package.
 Capture is off by default and fails closed.
 
-The package is pinned to snapshot `c799ace3e` of inferops branch `calv-io-n/infereval-capture-api`.
+The package is pinned to snapshot `5f880e316` of inferops branch `calv-io-n/infereval-capture-api`.
 `apps/agent/package.json` names it with a `file:` path until the package is published.
 The contract is `docs/agent/architecture/infereval-collection.md` on that branch, under "The final API".
 
@@ -110,19 +110,31 @@ Every hook observation has a key, so an at-least-once redelivery records once.
 | L3 | `dispatch.ts` `runDirect` calls `observeDirectTask` | `run.admitted`, one `run.terminal` (`completed` or `failed`), `capture.seal`. Run `<task id>:<attempt>`. |
 | L5 | No events of its own | The triggers start L4, L7 and L8. |
 | L6, L7, L8, L9 | Hook `turn.completed`, `turn.failed`, `turn.cancelled` | `run.terminal`, then `capture.seal`. Entrypoints `crm.agent-run`, `crm.builder`, `crm.chat`. |
-| L10 | Hook `turn.cancelled` | `cancellation.observed`, then `run.terminal` `cancelled` |
+| L10 | Hook `turn.cancelled` | `run.cancellation.observed("turn_cancelled")`, then `run.terminal` `cancelled` |
 | Input | Hook `message.received` | `input.prepared` |
 | M1, M2, M3 | `agent.ts`, `agent_runner/agent.ts`, `agent_builder/agent.ts` select through `observedStep` when capture is on | `catalog.offered` (the offered tool schemas), `model.request` (`agent-step`), `model.response` with usage, or `native.event` `model.failed` |
 | M4 | `local-research.ts` calls `observeNestedModel` | `model.request` `structured-draft` and its response on the session's open run |
 | M5 | `perplexity.ts` `ask` calls `observeNestedModel` | `model.request` `chat` and its response on the session's open run |
 | T1 to T4 | Hook `actions.requested`, `action.result` | `run.tool.called`, then `run.tool.result`, `run.tool.error` or `run.tool.denied` (status `rejected`) |
-| A1, A2 | Hook `input.requested`, `input.resolved` with kind `tool-approval` | `run.approval.requested`, `run.approval.answered` (`approved`, `declined`, `cancelled`, `expired`) |
+| A1, A2 | Hook `input.requested`, `input.resolved` with kind `tool-approval` | `run.approval.requested`, `run.approval.answered` (`approved`, `declined`, `cancelled`, `expired`). An approval or a denial has `decided_by: { kind: "principal" }`. Eve does not say who answered, so there is no `principal_id`. A cancelled or ignored request has no `decided_by`. |
 | A3 and session limits | Hook `input.requested`, `input.resolved` | `native.event` `input.requested` and `input.resolved`. A question is not an approval. |
-| Subagent call | Hook `actions.requested` with kind `subagent-call` | `run.delegate` records `delegation.started`. The child run takes the parent claim. `delegation.result` records the child's result. |
+| Subagent call | Hook `actions.requested` with kind `subagent-call` | `run.delegate` records `delegation.started`. The child run takes the parent claim. `run.delegation.result` records the child's result. The parent cannot see the child's episode, so `child_capture` is `unverified`. |
 
 `run.catalog` receives the full tool schemas. The package applies the canonical bound: at most 150 tools, descriptions cut to 512 characters, a digest for each input schema, and the full schemas only when they all fit. inferCRM does no trimming of its own.
 
-`AgentAction` rows are not yet recorded as `run.action.committed`, `run.action.unknown` or `run.action.undone`. A run's side effects reach InferEval only as the tool results of the tools that write them. No `run.emit` records an action outcome.
+`AgentAction` outcomes follow the contract's action-outcome rule. The runner tools pass `actionCapture(ctx.session.id, ctx.callId, ctx.toolName)` to `run-runtime.ts`. Each event links `action_id` (the `AgentAction` id), `origin_run_id` (the turn's run) and `origin_call_id` (the tool call).
+
+| `AgentAction` outcome | Event |
+| --- | --- |
+| `SUCCEEDED` (CRM activity or Slack post) | `run.action.committed` with `name` and `result.external_id` |
+| Slack confirms delivery after the claim ended | `run.action.committed` on the run that made the call. A sealed run gets a late epoch linked to it. |
+| Slack post sent, but no receipt (network error, abort, HTTP error, incomplete receipt) | `run.action.unknown` (`slack_delivery_unconfirmed`) |
+| `FAILED`, certainly not committed (transaction rolled back, failure before the post, Slack `ok: false`) | `run.tool.error` with the link |
+| `FAILED` by an authorization refusal (Slack not connected, missing scope) | `run.tool.denied` with the link |
+
+A linked `tool.error` or `tool.denied` marks its call as settled on the open run. The hook then skips its own unlinked copy of that call's result. No action is undone in inferCRM, so `run.action.undone` has no site.
+
+Approval rules in `apps/agent/agent/lib/approval.ts` and `mcp-runtime.ts` decide before any input is requested. A rule denial reaches the hook as a `rejected` result, which is recorded as `tool.denied`. A rule approval records no approval event.
 
 ## Ports
 
@@ -172,6 +184,7 @@ inferCRM is single-workspace (`WORKSPACE_ID = "workspace"`). The CRM workspace i
 | Test | What it proves |
 | --- | --- |
 | `apps/agent/test/infereval.spec.ts` | Settings parsing; the canonical workload through the real hook and model wrapper passes `assertConformance` (`agent`); hook redelivery records once; approvals and a denied call; a nested model call; a direct task attempt; off when unconfigured; nothing recorded when the policy read fails or answers off, and the business result is unchanged |
+| `apps/agent/test/infereval-actions.integration.spec.ts` | Each `AgentAction` outcome against a real database with a stubbed Slack API: committed CRM activity, committed Slack post, delivery confirmed after the claim ended (same run, origin links), unknown delivery, a rejection recorded once as a linked `tool.error` when the hook also reports it, and a permission refusal as a linked `tool.denied` with no `tool.error` |
 | `apps/agent/test/infereval-conformance.integration.spec.ts` | The real entrypoint. It copies the agent tree and adds the canonical `conformance_lookup` tool. It serves the kit's scripted model on 127.0.0.1 through the existing local-subscription model path, and starts `eve dev`. It sends the canonical prompt to `POST /eve/v1/session`, reads the spool and passes `assertConformance` (`agent`). |
 
 The integration test runs only with `CRM_INFEREVAL_CONFORMANCE=1`.
@@ -187,6 +200,7 @@ CRM_INFEREVAL_CONFORMANCE=1 DATABASE_URL=<migrated throwaway database> \
 - The run registry lives in one process. A child subagent run gets its parent claim only when the parent's hook ran in the same process first.
 - The model wrapper can open a run before the hook does. Eve's model resolver has no session parent, so such a child run has no parent claim.
 - `cancellation.requested` is not recorded. The cancel route knows the run, not the Eve turn.
+- An action outcome reaches the turn's run only when the runner tool runs in the same process as the turn's hook.
 - Vercel functions have no durable spool directory. Capture there needs `httpSink`, which is not bound.
 - `remotePolicy` waits for the InferOps endpoint.
 

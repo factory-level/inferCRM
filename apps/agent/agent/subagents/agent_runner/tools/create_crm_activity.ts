@@ -1,5 +1,6 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
+import { actionCapture } from "../../../lib/infereval-actions";
 import { createRunActivity } from "../../../lib/run-runtime";
 import { requireTeamAgentAttribute } from "../../../lib/session-purpose";
 
@@ -19,6 +20,7 @@ export default defineTool({
 			requireTeamAgentAttribute(ctx, "runId"),
 			ctx.callId,
 			input,
+			actionCapture(ctx.session.id, ctx.callId, ctx.toolName),
 		);
 	},
 });

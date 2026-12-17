@@ -421,7 +421,61 @@ describe("InferEval capture mapping", () => {
 			action.callId,
 		);
 		expect(byKind("tool.denied")[0]?.correlation.call_id).toBe(action.callId);
+		expect(byKind("approval.decided")[0]?.payload).toMatchObject({
+			decision: "declined",
+			decided_by: { kind: "principal" },
+		});
 		expect(byKind("tool.result")).toHaveLength(0);
+	});
+
+	it("records a subagent result and a cancelled turn through the canonical methods", async () => {
+		const events = install();
+		const ctx = sessionContext("session-delegation");
+		const turnId = "turn-1";
+		const call = {
+			kind: "subagent-call",
+			callId: "call-runner",
+			subagentName: "agent_runner",
+			input: { task: "Summarize the week" },
+		};
+		await hook["turn.started"]({ data: { turnId, sequence: 0 } }, ctx);
+		await hook["actions.requested"](
+			{ data: { turnId, sequence: 1, stepIndex: 0, actions: [call] } },
+			ctx,
+		);
+		const result = {
+			data: {
+				turnId,
+				sequence: 2,
+				stepIndex: 0,
+				status: "completed",
+				result: {
+					kind: "subagent-result",
+					callId: call.callId,
+					subagentName: call.subagentName,
+					output: "Done.",
+				},
+			},
+		};
+		await hook["action.result"](result, ctx);
+		await hook["action.result"](result, ctx);
+		await hook["turn.cancelled"]({ data: { turnId, sequence: 3 } }, ctx);
+		await flushInfereval();
+
+		const byKind = (kind: OperationalEvent["kind"]) =>
+			events.filter((event) => event.kind === kind);
+		expect(byKind("delegation.result")).toHaveLength(1);
+		expect(byKind("delegation.result")[0]?.correlation.call_id).toBe(
+			call.callId,
+		);
+		expect(byKind("delegation.result")[0]?.payload).toMatchObject({
+			status: "completed",
+			child_capture: "unverified",
+		});
+		expect(byKind("cancellation.observed")[0]?.payload.status).toBe(
+			"turn_cancelled",
+		);
+		expect(byKind("run.terminal")[0]?.payload.status).toBe("cancelled");
 	});
 
 	it("records a nested research model call on the session's open run", async () => {

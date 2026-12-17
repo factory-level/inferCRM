@@ -39,10 +39,11 @@ export type InferevalBinding = {
 	principalOf: (crmUserId: string) => Promise<string | null>;
 };
 
-type OpenRun = {
+export type OpenRun = {
 	run: Promise<CaptureRun>;
 	sessionId: string;
 	inputs: Map<string, { callId: string; kind: string }>;
+	settled: Set<string>;
 };
 
 type InferevalState = {
@@ -318,7 +319,12 @@ export function turnRun(
 			missing: ["initial_world_state", "authorization_revision"],
 		});
 	})();
-	const open: OpenRun = { run, sessionId: ctx.session.id, inputs: new Map() };
+	const open: OpenRun = {
+		run,
+		sessionId: ctx.session.id,
+		inputs: new Map(),
+		settled: new Set(),
+	};
 	remember(current.runs, key, open, INFEREVAL.registry.maxOpenRuns);
 	remember(
 		current.latestBySession,
