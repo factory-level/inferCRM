@@ -24,6 +24,7 @@
         "@crm/mcp-integrations": "workspace:*",
         "@crm/telemetry": "workspace:*",
         "@crm/validation": "workspace:*",
+        "@inferlab/infereval-capture": "npm:@factory-level/infereval-capture@^0.1.0",
         "@modelcontextprotocol/sdk": "^1.32.1",
         "ai": "^7.0.126",
         "context.dev": "2.10.0",
@@ -594,6 +595,8 @@
     "@img/sharp-win32-ia32": ["@img/sharp-win32-ia32@0.35.5", "", { "os": "win32", "cpu": "ia32" }, "sha512-5Zm82LoBc43nhwNybZlG7Y1KO//Zhsn306fQl29ZOuStHLGTo3BWL83q3cznX0poxSAMuYL1On/BHBxkBeKr6A=="],
 
     "@img/sharp-win32-x64": ["@img/sharp-win32-x64@0.35.5", "", { "os": "win32", "cpu": "x64" }, "sha512-x76eH0vEiHlcMQu8Y8IenntaACtddpT6W0wmXtWrnKcnKI7ME5DdgqhAD6SEWOEl1v2zDvkZDhFA9KnURwpfqg=="],
+
+    "@inferlab/infereval-capture": ["@factory-level/infereval-capture@0.1.0", "https://npm.pkg.github.com/download/@factory-level/infereval-capture/0.1.0/1e753d00c0fe38f222ff2acb5a2260354db10d30", { "peerDependencies": { "zod": "^4.1.12" } }, "sha512-68/lziNAXiy4WuX0cj41JJiVLeLzlRbGuwrmHyFy7SLlgPfm5lFtj4ujGC0jSFxKsFsclTVjy94l59d+3tqcQg=="],
 
     "@jridgewell/gen-mapping": ["@jridgewell/gen-mapping@0.3.13", "", { "dependencies": { "@jridgewell/sourcemap-codec": "^1.5.0", "@jridgewell/trace-mapping": "^0.3.24" } }, "sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA=="],
 

@@ -378,6 +378,7 @@ describe("the producer workflows", () => {
 		expect(tokens).toEqual([names.publish]);
 		expect(publish.jobs[names.build]?.permissions).toEqual({
 			contents: "read",
+			packages: "read",
 		});
 	});
 

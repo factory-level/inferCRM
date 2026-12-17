@@ -75,6 +75,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      packages: read
     outputs:
       artifact_id: ${{ steps.upload.outputs.artifact-id }}
     steps:
@@ -89,12 +90,13 @@ jobs:
         env:
           FORMAT: ${{ needs.prepare.outputs.format }}
           DOCKERFILE: ${{ needs.prepare.outputs.dockerfile }}
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           test -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}"
           test "$FORMAT" = oci-image
           test "$DOCKERFILE" = docker/infercrm.Dockerfile
           mkdir -p "$RUNNER_TEMP/producer-handoff"
-          docker buildx build --provenance=false --file "$DOCKERFILE" --output "type=oci,dest=$RUNNER_TEMP/producer-handoff/payload,name=infercrm:verify" .
+          docker buildx build --provenance=false --secret id=node_auth_token,env=NODE_AUTH_TOKEN --file "$DOCKERFILE" --output "type=oci,dest=$RUNNER_TEMP/producer-handoff/payload,name=infercrm:verify" .
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         id: upload
@@ -113,9 +115,17 @@ jobs:
         with:
           bun-version-file: package.json
 
+      - name: Authenticate to GitHub Packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}\n' >> "$HOME/.npmrc"
+          bun run registry:check
+
       - name: Install
         env:
           DATABASE_URL: postgres://build:unused@127.0.0.1:1/build
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bun install --frozen-lockfile
 
       - name: The payload carries the template's migration set
