@@ -62,7 +62,7 @@ export const PRODUCER = {
 		dockerfile: {
 			path: "tools/producer/fixtures/legacy-infercrm.Dockerfile",
 			upstream: "docker/infercrm.Dockerfile",
-			blob: "5060efb794455d5a25ac8d55df4e8320a7789834",
+			blob: "e42f8c6ce40c308733df937c25c553bb64a77642",
 		},
 	},
 	limits: {
