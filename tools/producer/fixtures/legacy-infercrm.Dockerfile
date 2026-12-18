@@ -28,7 +28,20 @@ RUN find . -name '.env' -not -path './node_modules/*' -delete \
 # Frozen: the release's own lockfile. Workspace lifecycle scripts run: `prisma generate` is one,
 # and its config resolves DATABASE_URL without connecting, so this one step gets a placeholder that
 # never reaches the image (the real value is set at run time).
-RUN DATABASE_URL=postgres://build:unused@127.0.0.1:1/build bun install --frozen-lockfile
+# Releases from inferCRM #34 on install the private @factory-level/infereval-capture from GitHub
+# Packages. The token arrives only as the BuildKit secret `node_auth_token` (`docker buildx build
+# --secret id=node_auth_token,env=NODE_AUTH_TOKEN`, a token with read:packages), is read inside this
+# one step, and is never written to a layer: the .npmrc holds only the `${NODE_AUTH_TOKEN}`
+# reference and is removed in the same step. The release's tools/registry-auth/check.ts fails with
+# a clear message when the token is missing or refused; an older release has neither the script nor
+# a private package, so it skips the check and installs without a token.
+# These instructions must stay identical to inferCRM's docker/infercrm.Dockerfile (its parity check).
+RUN --mount=type=secret,id=node_auth_token \
+    printf '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}\n' > "$HOME/.npmrc" \
+ && export NODE_AUTH_TOKEN="$(cat /run/secrets/node_auth_token 2>/dev/null)" \
+ && { test ! -f tools/registry-auth/check.ts || bun tools/registry-auth/check.ts; } \
+ && DATABASE_URL=postgres://build:unused@127.0.0.1:1/build bun install --frozen-lockfile \
+ && rm "$HOME/.npmrc"
 
 ENV NODE_ENV=production \
     CRM_TELEMETRY_DISABLED=1 \

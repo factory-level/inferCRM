@@ -20,6 +20,37 @@ bun --version   # 1.4.0
 Run the `export` line in each shell that runs a command of this repo. Run it before
 `git push` too, because the pre-push hook runs `bun`.
 
+## Package access
+
+Building from source needs read access to the private package
+`@factory-level/infereval-capture` on GitHub Packages. The agent installs it as
+`@inferlab/infereval-capture`. Every install needs a GitHub token with the
+`read:packages` scope and access to the `factory-level` package. A pull request
+from a fork and an outside contributor cannot install.
+
+The repo `.npmrc` only sends the `@factory-level` scope to GitHub Packages. It
+holds no token. Put the auth line in your own `~/.npmrc` and the token in the
+environment:
+
+```sh
+gh auth refresh -h github.com -s read:packages
+echo '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' >> ~/.npmrc
+export NODE_AUTH_TOKEN=$(gh auth token)
+bun run registry:check
+bun install
+```
+
+`bun run registry:check` says which part is missing: the auth line, the token,
+a valid token, or the scope and package access. Without access, `bun install`
+stops with `GET https://npm.pkg.github.com/@factory-level%2finfereval-capture - 401`
+or `- 403`.
+
+| Install | Auth |
+| --- | --- |
+| CI | The job writes the auth line to `~/.npmrc`, gets `NODE_AUTH_TOKEN` from `secrets.GITHUB_TOKEN` and has `permissions: packages: read`. The repository needs read access in the package settings. |
+| Docker | `docker buildx build --secret id=node_auth_token,env=NODE_AUTH_TOKEN --file docker/infercrm.Dockerfile .` No image layer holds the token. |
+| Vercel | The project environment variable `NODE_AUTH_TOKEN` holds a token with `read:packages`, and the auth line is in `~/.npmrc` for the install. |
+
 ## First run
 
 [Read the canonical reference](https://github.com/factory-level/inferops/blob/develop/docs/agent/architecture/infercrm/setup.md).

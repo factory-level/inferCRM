@@ -1,4 +1,9 @@
 import { defineAgent, defineDynamic } from "eve";
+import {
+	gatewayChoice,
+	inferevalModelCapture,
+	observedStep,
+} from "../../lib/infereval-model";
 import { selectedModel } from "../../lib/model";
 import {
 	hasSubscriptionModel,
@@ -9,12 +14,20 @@ export default defineAgent({
 	description:
 		"Turn one private CRM builder-chat request into a validated, reviewable team-agent version without deploying it.",
 	model: defineDynamic({
-		events: hasSubscriptionModel()
+		events: inferevalModelCapture()
 			? {
-					"step.started": async () =>
-						subscriptionSelection((await selectedModel()).model),
+					"step.started": observedStep(async () =>
+						hasSubscriptionModel()
+							? subscriptionSelection((await selectedModel()).model)
+							: gatewayChoice(await selectedModel()),
+					),
 				}
-			: { "session.started": () => selectedModel() },
+			: hasSubscriptionModel()
+				? {
+						"step.started": async () =>
+							subscriptionSelection((await selectedModel()).model),
+					}
+				: { "session.started": () => selectedModel() },
 	}),
 	limits: {
 		maxInputTokensPerSession: 100_000,

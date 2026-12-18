@@ -1,5 +1,6 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
+import { actionCapture } from "../../../lib/infereval-actions";
 import { postRunSlackMessage } from "../../../lib/run-runtime";
 import { requireTeamAgentAttribute } from "../../../lib/session-purpose";
 
@@ -15,6 +16,7 @@ export default defineTool({
 			ctx.callId,
 			input,
 			ctx.abortSignal,
+			actionCapture(ctx.session.id, ctx.callId, ctx.toolName),
 		);
 	},
 });

@@ -24,6 +24,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -33,7 +34,9 @@ jobs:
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
 
       - name: Build the image exactly as the producer builds it
-        run: docker buildx build --provenance=false --file docker/infercrm.Dockerfile --load --tag infercrm:verify .
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: docker buildx build --provenance=false --secret id=node_auth_token,env=NODE_AUTH_TOKEN --file docker/infercrm.Dockerfile --load --tag infercrm:verify .
 
       - name: Read the image's migration set as InferOps admission reads it
         run: tools/producer/image-inventory.sh infercrm:verify > "$RUNNER_TEMP/inventory.txt"
@@ -42,9 +45,17 @@ jobs:
         with:
           bun-version-file: package.json
 
+      - name: Authenticate to GitHub Packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}\n' >> "$HOME/.npmrc"
+          bun run registry:check
+
       - name: Install
         env:
           DATABASE_URL: postgres://build:unused@127.0.0.1:1/build
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: bun install --frozen-lockfile
 
       - name: The image carries the template's migration set
