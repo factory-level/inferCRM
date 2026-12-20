@@ -1,13 +1,20 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { SESSION_COOKIE_NAME } from "@crm/auth/cookies";
+import { AGENT_SWITCH } from "@crm/env/agent";
 import { NextRequest } from "next/server";
 import { proxy } from "./proxy";
 
 const originalResearch = process.env.CRM_RESEARCH_ONBOARDING;
+const originalAgentSwitch = process.env[AGENT_SWITCH.variable];
 const originalFetch = globalThis.fetch;
 
 afterEach(() => {
 	globalThis.fetch = originalFetch;
+	if (originalAgentSwitch === undefined) {
+		delete process.env[AGENT_SWITCH.variable];
+	} else {
+		process.env[AGENT_SWITCH.variable] = originalAgentSwitch;
+	}
 	if (originalResearch === undefined) {
 		delete process.env.CRM_RESEARCH_ONBOARDING;
 	} else {
@@ -44,8 +51,19 @@ describe("canonical CRM destination after setup", () => {
 		expect(fetch).toHaveBeenCalledTimes(1);
 	});
 
+	it("opens the saved instance while the CRM agent is off", async () => {
+		delete process.env.CRM_RESEARCH_ONBOARDING;
+		delete process.env[AGENT_SWITCH.variable];
+		const fetch = source(false);
+		const response = await proxy(request("/suite-electrical"));
+		expect(response.headers.get("location")).toBeNull();
+		expect(response.headers.get("x-middleware-next")).toBe("1");
+		expect(fetch).toHaveBeenCalledTimes(1);
+	});
+
 	it("still requires research setup when enabled and unconfigured", async () => {
 		delete process.env.CRM_RESEARCH_ONBOARDING;
+		process.env[AGENT_SWITCH.variable] = AGENT_SWITCH.on;
 		source(false);
 		const response = await proxy(request("/suite-electrical"));
 		expect(response.headers.get("location")).toBe(

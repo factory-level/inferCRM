@@ -9,6 +9,7 @@ import {
 } from "nestjs-trpc";
 import type { z } from "zod";
 import type { AuthedTrpcContext } from "../trpc/context.types";
+import { AgentEnabledMiddleware } from "../trpc/middlewares/agent-enabled.middleware";
 import { AuthMiddleware } from "../trpc/middlewares/auth.middleware";
 import { restMeta } from "../trpc/openapi";
 import { ConversationSharingService } from "./conversation-sharing.service";
@@ -40,7 +41,7 @@ import {
 import { ConversationsService } from "./conversations.service";
 
 @Router({ alias: "conversations" })
-@UseMiddlewares(AuthMiddleware)
+@UseMiddlewares(AuthMiddleware, AgentEnabledMiddleware)
 export class ConversationsRouter {
 	constructor(
 		@Inject(ConversationsService)

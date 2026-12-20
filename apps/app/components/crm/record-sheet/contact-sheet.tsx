@@ -59,6 +59,7 @@ import { hasContactLinks } from "@/lib/social-links";
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
 import type { RouterOutputs } from "@/lib/trpc/types";
+import { useAgentEnabled } from "@/lib/use-agent-enabled";
 import { RecordActions } from "./record-actions";
 import { DealAmount, RecordSheetFrame } from "./record-parts";
 import { useOpenRecord, useRecordSheetView } from "./record-stack";
@@ -87,6 +88,7 @@ const DEAL_COLUMNS = [
 ];
 
 export function ContactSheet({ contactId }: { contactId: string }) {
+	const agentOn = useAgentEnabled();
 	const trpc = useTRPC();
 	const cache = useCrmCache();
 	const { tab, setTab } = useRecordSheetView("overview");
@@ -234,7 +236,7 @@ export function ContactSheet({ contactId }: { contactId: string }) {
 					) : null
 				}
 				rail={contact ? <ContactRail contact={contact} /> : null}
-				tabs={tabs}
+				tabs={agentOn ? tabs : tabs.filter((tab) => tab.value !== "agent")}
 				tab={tab}
 				onTabChange={setTab}
 			/>

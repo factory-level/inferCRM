@@ -8,6 +8,7 @@ import {
 } from "nestjs-trpc";
 import type { z } from "zod";
 import type { AuthedTrpcContext } from "../trpc/context.types";
+import { AgentEnabledMiddleware } from "../trpc/middlewares/agent-enabled.middleware";
 import { AuthMiddleware } from "../trpc/middlewares/auth.middleware";
 import { restMeta } from "../trpc/openapi";
 import {
@@ -28,7 +29,7 @@ import {
 import { McpConnectionsService } from "./mcp-connections.service";
 
 @Router({ alias: "mcp" })
-@UseMiddlewares(AuthMiddleware)
+@UseMiddlewares(AuthMiddleware, AgentEnabledMiddleware)
 export class McpRouter {
 	constructor(private readonly connections: McpConnectionsService) {}
 

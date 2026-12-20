@@ -1,10 +1,13 @@
+import { agentEnabled } from "@crm/env/agent";
 import { Inject } from "@nestjs/common";
 import { Input, Mutation, Query, Router, UseMiddlewares } from "nestjs-trpc";
 import type { z } from "zod";
+import { hasInferopsAuthority } from "../auth/inferops-authority";
 import { AuthMiddleware } from "../trpc/middlewares/auth.middleware";
 import { restMeta } from "../trpc/openapi";
 import {
 	agentModelOutput,
+	agentStatusOutput,
 	archiveRetentionOutput,
 	modelCatalogOutput,
 	researchKeyOutput,
@@ -20,6 +23,14 @@ export class SettingsRouter {
 	constructor(
 		@Inject(SettingsService) private readonly settings: SettingsService,
 	) {}
+
+	@Query({
+		output: agentStatusOutput,
+		meta: restMeta("GET", "/settings/agent-status", ["Settings"]),
+	})
+	agentStatus() {
+		return { enabled: !hasInferopsAuthority() && agentEnabled() };
+	}
 
 	@Query({
 		output: agentModelOutput,

@@ -37,6 +37,7 @@ import {
 } from "@/lib/enrichment-status";
 import { useTRPC } from "@/lib/trpc/client";
 import type { RouterOutputs } from "@/lib/trpc/types";
+import { useAgentEnabled } from "@/lib/use-agent-enabled";
 import { useSeconds } from "@/lib/use-seconds";
 
 type QueueRow = RouterOutputs["enrichment"]["queue"]["rows"][number];
@@ -52,6 +53,12 @@ const STATE_TONE = {
 } satisfies Record<QueueRow["state"], StatusTone>;
 
 export function EnrichmentQueue() {
+	const agentOn = useAgentEnabled();
+	if (!agentOn) return null;
+	return <EnrichmentQueuePanel />;
+}
+
+function EnrichmentQueuePanel() {
 	const trpc = useTRPC();
 	const openRecord = useOpenRecord();
 	const [open, setOpen] = useState(false);

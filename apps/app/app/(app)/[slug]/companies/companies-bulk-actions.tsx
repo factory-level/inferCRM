@@ -18,6 +18,7 @@ import {
 } from "@/components/crm/bulk-actions";
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
+import { useAgentEnabled } from "@/lib/use-agent-enabled";
 
 function companies(count: number): string {
 	return formatCount(count, "company", "companies");
@@ -50,6 +51,7 @@ export function CompaniesBulkActions({
 		}),
 	);
 
+	const agentOn = useAgentEnabled();
 	const enrich = useMutation(
 		trpc.companies.bulkEnrich.mutationOptions({
 			onSuccess: async (result) => {
@@ -143,13 +145,17 @@ export function CompaniesBulkActions({
 				unassignedLabel="Nobody"
 				onSelect={(ownerId) => assignOwner.mutate({ ids, ownerId })}
 			/>
-			<DropdownMenuGroup>
-				<DropdownMenuItem onSelect={() => enrich.mutate({ ids })}>
-					<RefreshCwIcon />
-					Re-enrich
-				</DropdownMenuItem>
-			</DropdownMenuGroup>
-			<DropdownMenuSeparator />
+			{agentOn ? (
+				<>
+					<DropdownMenuGroup>
+						<DropdownMenuItem onSelect={() => enrich.mutate({ ids })}>
+							<RefreshCwIcon />
+							Re-enrich
+						</DropdownMenuItem>
+					</DropdownMenuGroup>
+					<DropdownMenuSeparator />
+				</>
+			) : null}
 			<DropdownMenuGroup>
 				<DropdownMenuItem onSelect={() => archive.mutate({ ids })}>
 					<ArchiveIcon />

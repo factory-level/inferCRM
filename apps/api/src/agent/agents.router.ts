@@ -9,6 +9,7 @@ import {
 } from "nestjs-trpc";
 import type { z } from "zod";
 import type { AuthedTrpcContext } from "../trpc/context.types";
+import { AgentEnabledMiddleware } from "../trpc/middlewares/agent-enabled.middleware";
 import { AuthMiddleware } from "../trpc/middlewares/auth.middleware";
 import { restMeta } from "../trpc/openapi";
 import { AgentDefinitionsService } from "./agent-definitions.service";
@@ -43,7 +44,7 @@ import {
 } from "./agents.contracts";
 
 @Router({ alias: "agents" })
-@UseMiddlewares(AuthMiddleware)
+@UseMiddlewares(AuthMiddleware, AgentEnabledMiddleware)
 export class AgentsRouter {
 	constructor(
 		@Inject(AgentDefinitionsService)

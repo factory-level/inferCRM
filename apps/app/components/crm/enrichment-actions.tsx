@@ -8,14 +8,23 @@ import { RefreshCwIcon, WandSparklesIcon } from "lucide-react";
 import { toast } from "sonner";
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
+import { useAgentEnabled } from "@/lib/use-agent-enabled";
 
-export function EnrichmentActions({
-	companyId,
-	hasDomain,
-}: {
+type CompanyEnrichmentProps = {
 	companyId: string;
 	hasDomain: boolean;
-}) {
+};
+
+export function EnrichmentActions(props: CompanyEnrichmentProps) {
+	const agentOn = useAgentEnabled();
+	if (!agentOn) return null;
+	return <CompanyEnrichmentControls {...props} />;
+}
+
+function CompanyEnrichmentControls({
+	companyId,
+	hasDomain,
+}: CompanyEnrichmentProps) {
 	const trpc = useTRPC();
 	const cache = useCrmCache();
 
@@ -80,6 +89,12 @@ export function EnrichmentActions({
 }
 
 export function ContactEnrichmentAction({ contactId }: { contactId: string }) {
+	const agentOn = useAgentEnabled();
+	if (!agentOn) return null;
+	return <ContactEnrichmentControl contactId={contactId} />;
+}
+
+function ContactEnrichmentControl({ contactId }: { contactId: string }) {
 	const trpc = useTRPC();
 	const cache = useCrmCache();
 

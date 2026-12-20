@@ -46,6 +46,10 @@ async function McpConnectionPageContent({
 
 	const queryClient = getServerQueryClient();
 	const trpc = getServerTrpc();
+	const { enabled: agentOn } = await queryClient.fetchQuery(
+		trpc.settings.agentStatus.queryOptions(),
+	);
+	if (!agentOn) notFound();
 	const [data, inventory] = await Promise.all([
 		queryClient.fetchQuery(trpc.mcp.list.queryOptions()),
 		queryClient.fetchQuery(trpc.mcp.tools.queryOptions({ platformSlug })),

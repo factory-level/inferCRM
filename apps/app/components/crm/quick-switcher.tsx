@@ -37,6 +37,7 @@ import {
 } from "@/lib/recent-records";
 import { SEARCH_PARAM } from "@/lib/search-param-keys";
 import { useTRPC } from "@/lib/trpc/client";
+import { useAgentEnabled } from "@/lib/use-agent-enabled";
 import { useWorkspaceSlug, useWorkspaceUrl } from "@/lib/use-workspace-url";
 
 type RecordKind = RecentRecord["kind"];
@@ -58,6 +59,7 @@ type Destination = {
 	href: string;
 	icon?: LucideIcon;
 	keywords?: string[];
+	agent?: boolean;
 };
 
 const PAGES: Destination[] = [
@@ -74,6 +76,7 @@ const PAGES: Destination[] = [
 		href: "/chat",
 		icon: MessagesSquareIcon,
 		keywords: ["agent", "ask", "agents"],
+		agent: true,
 	},
 	{
 		id: "companies",
@@ -212,6 +215,7 @@ export function QuickSwitcher() {
 	const queryClient = useQueryClient();
 	const slug = useWorkspaceSlug();
 	const workspaceUrl = useWorkspaceUrl();
+	const agentOn = useAgentEnabled();
 	const recents = readRecentRecords(useRecentRecordsRaw(slug));
 
 	const [open, setOpen] = useQueryState(
@@ -350,7 +354,7 @@ export function QuickSwitcher() {
 						onSelect: () => void chooseRecent(record),
 					}),
 				)),
-		...PAGES.map(destination("Pages")),
+		...PAGES.filter((page) => agentOn || !page.agent).map(destination("Pages")),
 		...CREATE.map(destination("Create")),
 		...SETTINGS.map(destination("Settings", ["Settings", "Workspace"])),
 	];

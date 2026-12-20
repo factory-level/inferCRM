@@ -22,6 +22,7 @@ import {
 import { CompanyMenuSearch } from "@/components/crm/company-picker";
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
+import { useAgentEnabled } from "@/lib/use-agent-enabled";
 
 function contacts(count: number): string {
 	return formatCount(count, "contact");
@@ -67,6 +68,7 @@ export function ContactsBulkActions({
 		}),
 	);
 
+	const agentOn = useAgentEnabled();
 	const enrich = useMutation(
 		trpc.contacts.bulkEnrich.mutationOptions({
 			onSuccess: async (result) => {
@@ -187,13 +189,17 @@ export function ContactsBulkActions({
 					/>
 				</DropdownMenuSubContent>
 			</DropdownMenuSub>
-			<DropdownMenuGroup>
-				<DropdownMenuItem onSelect={() => enrich.mutate({ ids })}>
-					<RefreshCwIcon />
-					Re-enrich
-				</DropdownMenuItem>
-			</DropdownMenuGroup>
-			<DropdownMenuSeparator />
+			{agentOn ? (
+				<>
+					<DropdownMenuGroup>
+						<DropdownMenuItem onSelect={() => enrich.mutate({ ids })}>
+							<RefreshCwIcon />
+							Re-enrich
+						</DropdownMenuItem>
+					</DropdownMenuGroup>
+					<DropdownMenuSeparator />
+				</>
+			) : null}
 			<DropdownMenuGroup>
 				<DropdownMenuItem onSelect={() => archive.mutate({ ids })}>
 					<ArchiveIcon />

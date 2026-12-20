@@ -49,21 +49,29 @@ async function Settings() {
 	const trpc = getServerTrpc();
 	const queryClient = getServerQueryClient();
 
+	const { enabled: agentOn } = await queryClient.fetchQuery(
+		trpc.settings.agentStatus.queryOptions(),
+	);
+
 	await Promise.all([
 		queryClient.prefetchQuery(trpc.workspace.get.queryOptions()),
-		queryClient.prefetchQuery(trpc.settings.agentModel.queryOptions()),
-		queryClient.prefetchQuery(trpc.settings.modelCatalog.queryOptions()),
-		queryClient.prefetchQuery(trpc.settings.researchKey.queryOptions()),
 		queryClient.prefetchQuery(trpc.settings.archiveRetention.queryOptions()),
+		...(agentOn
+			? [
+					queryClient.prefetchQuery(trpc.settings.agentModel.queryOptions()),
+					queryClient.prefetchQuery(trpc.settings.modelCatalog.queryOptions()),
+					queryClient.prefetchQuery(trpc.settings.researchKey.queryOptions()),
+				]
+			: []),
 	]);
 
 	return (
 		<HydrateClient>
 			<SettingsColumn>
 				<WorkspaceForm />
-				<ResearchKey />
+				{agentOn ? <ResearchKey /> : null}
 				<ArchiveRetention />
-				<AgentModel />
+				{agentOn ? <AgentModel /> : null}
 			</SettingsColumn>
 		</HydrateClient>
 	);

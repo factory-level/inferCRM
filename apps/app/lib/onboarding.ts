@@ -1,3 +1,4 @@
+import { agentEnabled } from "@crm/env/agent";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { API_URL } from "@/lib/env";
@@ -78,7 +79,11 @@ export async function readWorkspaceGate(
 }
 
 export async function readResearchGate(request: NextRequest): Promise<Gate> {
-	if (isLocalDev() || process.env.CRM_RESEARCH_ONBOARDING === "0")
+	if (
+		isLocalDev() ||
+		process.env.CRM_RESEARCH_ONBOARDING === "0" ||
+		!agentEnabled()
+	)
 		return "settled";
 	const answer = await read(request, "settings.researchKey");
 	if (answer.status === "unauthenticated") return "unauthenticated";

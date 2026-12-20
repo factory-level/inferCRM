@@ -10,6 +10,7 @@ import {
 	writeContextDevKey,
 } from "@crm/db/settings";
 import { BadRequestException, Injectable, Logger } from "@nestjs/common";
+import { assertAgentEnabled } from "../agent/agent-switch";
 import { ResearchKeyService } from "../agent/research-key.service";
 import { BackfillService } from "../backfill/backfill.service";
 import { InjectDatabase } from "../database/database.constants";
@@ -33,6 +34,7 @@ export class SettingsService {
 	) {}
 
 	async agentModel(): Promise<AgentModelSettings> {
+		assertAgentEnabled();
 		const [model, row] = await Promise.all([
 			readAgentModel(this.db),
 			this.db.appSetting.findFirst({ select: { updatedAt: true } }),
@@ -48,6 +50,7 @@ export class SettingsService {
 	}
 
 	async setAgentModel(modelId: string | null): Promise<AgentModelSettings> {
+		assertAgentEnabled();
 		if (modelId === null) {
 			await writeAgentModel(this.db, null);
 			this.logger.log({ message: "Agent model reset to the default" });
@@ -81,17 +84,20 @@ export class SettingsService {
 	}
 
 	async modelCatalog(): Promise<ModelCatalogResult> {
+		assertAgentEnabled();
 		const models = await this.catalog.models();
 		return { models: models ?? [], available: models !== null };
 	}
 
 	async researchKey(): Promise<ResearchKeySettings> {
+		assertAgentEnabled();
 		const key = await readContextDevKey(this.db);
 
 		return { configured: key !== null, hint: key ? maskKey(key) : null };
 	}
 
 	async setResearchKey(apiKey: string): Promise<ResearchKeySettings> {
+		assertAgentEnabled();
 		const check = await this.researchKeys.verify(apiKey);
 
 		if (check.outcome === "invalid") {

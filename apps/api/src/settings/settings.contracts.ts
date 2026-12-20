@@ -14,6 +14,10 @@ export const catalogModelOutput = z.object({
 
 export type CatalogModel = z.infer<typeof catalogModelOutput>;
 
+export const agentStatusOutput = z.object({
+	enabled: z.boolean(),
+});
+
 export const agentModelOutput = z.object({
 	selectedId: z.string().nullable(),
 	effectiveId: z.string(),

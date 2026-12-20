@@ -9,6 +9,7 @@ import {
 	type CrmAuthority,
 	mintBridgeToken,
 } from "@/lib/agent-bridge";
+import { agentSwitchRefusal } from "@/lib/agent-switch";
 import {
 	EveProxyRequestError,
 	eveProxyAgentResponse,
@@ -50,6 +51,9 @@ async function crmAuthorityOf(
 
 async function handler(request: Request): Promise<Response> {
 	await connection();
+
+	const refusal = agentSwitchRefusal();
+	if (refusal) return refusal;
 
 	if (!bridgeConfigured()) {
 		return failure(

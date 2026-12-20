@@ -78,11 +78,12 @@ async function SlackConnectionPageContent({
 	await requireSession();
 	const [{ slug }, query] = await Promise.all([params, searchParams]);
 	const queryClient = getServerQueryClient();
-	const status = await queryClient.fetchQuery(
-		getServerTrpc().slack.status.queryOptions(),
-	);
+	const [status, agent] = await Promise.all([
+		queryClient.fetchQuery(getServerTrpc().slack.status.queryOptions()),
+		queryClient.fetchQuery(getServerTrpc().settings.agentStatus.queryOptions()),
+	]);
 	return status.connected ? (
-		<ConnectedSlack slug={slug} status={status} />
+		<ConnectedSlack slug={slug} status={status} agentOn={agent.enabled} />
 	) : (
 		<ConnectionPage centered>
 			<PageShellHeader>
@@ -167,8 +168,10 @@ function groupScopes(scopes: string[]) {
 function ConnectedSlack({
 	slug,
 	status,
+	agentOn,
 }: {
 	slug: string;
+	agentOn: boolean;
 	status: {
 		workspace: string | null;
 		agents: Array<{
@@ -220,69 +223,73 @@ function ConnectedSlack({
 				title="What this workspace granted"
 				withheld={missing.map(toLine)}
 			/>
-			<SlackChannels />
-			<PageSection
-				title="Agents that use Slack"
-				description="Built in chat, not here. Open one to change it."
-				action={
-					<NewAgentDialog>
-						<Button size="sm">New agent</Button>
-					</NewAgentDialog>
-				}
-			>
-				<div className="flex flex-col divide-y rounded-md shadow-border">
-					{agents.length === 0 ? (
-						<p className="px-(--spacing-block-inline) py-4 text-muted-foreground text-sm">
-							No deployed agents use Slack yet.
-						</p>
-					) : null}
-					{agents.map(
-						(agent: {
-							id: string;
-							name: string;
-							description: string | null;
-							status: string;
-						}) => (
-							<Link
-								className="flex items-center gap-3 px-(--spacing-block-inline) py-4 hover:bg-muted/50"
-								href={`/${slug}/agents/${agent.id}`}
-								key={agent.id}
-							>
-								<div className="min-w-0 flex-1">
-									<h3 className="font-medium text-sm">{agent.name}</h3>
-									<p className="truncate text-muted-foreground text-13">
-										{agent.description}
-									</p>
-								</div>
-								<span className="flex w-19 shrink-0 items-center gap-2 text-13">
-									<span
-										className={`size-2 rounded-full ${agent.status === "LIVE" ? "bg-success" : "bg-muted-foreground"}`}
-									/>
-									{agent.status === "LIVE" ? "Running" : "Paused"}
-								</span>
-							</Link>
-						),
-					)}
-					<Link
-						className="px-(--spacing-block-inline) py-4 font-medium text-sm hover:bg-muted/50"
-						href={`/${slug}/chat`}
+			{agentOn ? (
+				<>
+					<SlackChannels />
+					<PageSection
+						title="Agents that use Slack"
+						description="Built in chat, not here. Open one to change it."
+						action={
+							<NewAgentDialog>
+								<Button size="sm">New agent</Button>
+							</NewAgentDialog>
+						}
 					>
-						Describe another agent in chat
-					</Link>
-				</div>
-			</PageSection>
-			<div className="flex items-center justify-between gap-4">
-				<p className="text-sm">
-					{status.people.reviewed === 0
-						? "No workspace people have been reviewed yet."
-						: `${status.people.matched} of ${status.people.reviewed} reviewed people are matched.`}
-				</p>
-				<Button asChild variant="outline" size="sm">
-					<Link href={`/${slug}/settings/connections/slack/people`}>
-						Review
-					</Link>
-				</Button>
-			</div>
+						<div className="flex flex-col divide-y rounded-md shadow-border">
+							{agents.length === 0 ? (
+								<p className="px-(--spacing-block-inline) py-4 text-muted-foreground text-sm">
+									No deployed agents use Slack yet.
+								</p>
+							) : null}
+							{agents.map(
+								(agent: {
+									id: string;
+									name: string;
+									description: string | null;
+									status: string;
+								}) => (
+									<Link
+										className="flex items-center gap-3 px-(--spacing-block-inline) py-4 hover:bg-muted/50"
+										href={`/${slug}/agents/${agent.id}`}
+										key={agent.id}
+									>
+										<div className="min-w-0 flex-1">
+											<h3 className="font-medium text-sm">{agent.name}</h3>
+											<p className="truncate text-muted-foreground text-13">
+												{agent.description}
+											</p>
+										</div>
+										<span className="flex w-19 shrink-0 items-center gap-2 text-13">
+											<span
+												className={`size-2 rounded-full ${agent.status === "LIVE" ? "bg-success" : "bg-muted-foreground"}`}
+											/>
+											{agent.status === "LIVE" ? "Running" : "Paused"}
+										</span>
+									</Link>
+								),
+							)}
+							<Link
+								className="px-(--spacing-block-inline) py-4 font-medium text-sm hover:bg-muted/50"
+								href={`/${slug}/chat`}
+							>
+								Describe another agent in chat
+							</Link>
+						</div>
+					</PageSection>
+					<div className="flex items-center justify-between gap-4">
+						<p className="text-sm">
+							{status.people.reviewed === 0
+								? "No workspace people have been reviewed yet."
+								: `${status.people.matched} of ${status.people.reviewed} reviewed people are matched.`}
+						</p>
+						<Button asChild variant="outline" size="sm">
+							<Link href={`/${slug}/settings/connections/slack/people`}>
+								Review
+							</Link>
+						</Button>
+					</div>
+				</>
+			) : null}
 		</ConnectionPage>
 	);
 }

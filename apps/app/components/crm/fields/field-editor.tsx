@@ -43,6 +43,7 @@ import { toast } from "sonner";
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
 import type { RouterOutputs } from "@/lib/trpc/types";
+import { useAgentEnabled } from "@/lib/use-agent-enabled";
 import {
 	ADD_FIELD,
 	ADD_OPTION,
@@ -129,6 +130,7 @@ function Coverage({ field }: { field: FieldRecord }) {
 		trpc.fields.coverage.queryOptions({ id: field.id }),
 	);
 
+	const agentOn = useAgentEnabled();
 	const backfill = useMutation(
 		trpc.fields.backfill.mutationOptions({
 			onSuccess: async () => {
@@ -139,7 +141,7 @@ function Coverage({ field }: { field: FieldRecord }) {
 		}),
 	);
 
-	if (!field.agentFilled || !coverage.data) return null;
+	if (!agentOn || !field.agentFilled || !coverage.data) return null;
 
 	const { filled, total } = coverage.data;
 	const noun = COVERAGE_NOUN[field.entity as FieldEntity];

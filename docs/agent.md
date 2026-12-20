@@ -6,6 +6,19 @@ This file is a navigation entrypoint. Original source: `28d23fa52be152243367fe4a
 
 The headings below preserve existing repository links. Read the canonical page for the corresponding section.
 
+## Off by default
+
+The agent is off unless `CRM_AGENT_ENABLED=1`. CRM agent work is moving to inferOS as a separate project, so the code stays here, dormant, and keeps its tests.
+
+While it is off:
+
+- `bun run dev` and `bun run start` in `apps/agent` print a notice and exit 0. Nothing starts.
+- The API writes no `AgentTask` row. Work that needs the agent answers 403 with the switch message. The agents, conversations and MCP routers answer `FORBIDDEN`.
+- The app hides chat, agents, research and re-enrich, the record Agent tab, the agent model and research key settings, MCP connections and the agent parts of the Slack page. `/eve/v1` answers 404.
+- Favicons, image copying and existing suggestions keep working.
+
+CI still type-checks, lints and tests `apps/agent`. The capture conformance test runs in its own workflow when `apps/agent` or `bun.lock` changes, with the switch on. No Vercel project deploys the agent.
+
 ## Model
 
 [Read the canonical reference](https://github.com/factory-level/inferops/blob/develop/docs/agent/architecture/infercrm/agent.md).

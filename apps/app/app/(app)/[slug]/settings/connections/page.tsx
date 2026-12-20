@@ -25,6 +25,8 @@ export default function ConnectionsSettingsPage(
 	);
 }
 
+const NO_MCP = { entries: [], configured: false, canManage: false } as const;
+
 async function ConnectionsSettingsPageContent({
 	params,
 	searchParams,
@@ -34,11 +36,16 @@ async function ConnectionsSettingsPageContent({
 	const queryClient = getServerQueryClient();
 	const trpc = getServerTrpc();
 	const dialogOpen = first(query.add) === "1";
+	const { enabled: agentOn } = await queryClient.fetchQuery(
+		trpc.settings.agentStatus.queryOptions(),
+	);
 	const [google, microsoft, slack, mcp] = await Promise.all([
 		queryClient.fetchQuery(trpc.google.status.queryOptions()),
 		queryClient.fetchQuery(trpc.microsoft.status.queryOptions()),
 		queryClient.fetchQuery(trpc.slack.status.queryOptions()),
-		queryClient.fetchQuery(trpc.mcp.list.queryOptions()),
+		agentOn
+			? queryClient.fetchQuery(trpc.mcp.list.queryOptions())
+			: Promise.resolve(NO_MCP),
 	]);
 	const mcpRows = mcp.entries.flatMap((entry) => {
 		const vendor = vendorBySlug(entry.slug);
@@ -182,7 +189,7 @@ async function ConnectionsSettingsPageContent({
 				connected={rows.map((row) => row.name)}
 				mcpConfigured={mcp.configured}
 				canManageMcp={mcp.canManage}
-				mcpProviders={vendors.map((vendor) => ({
+				mcpProviders={(agentOn ? vendors : []).map((vendor) => ({
 					slug: vendor.slug,
 					name: vendor.name,
 					description: vendor.presentation.description,
