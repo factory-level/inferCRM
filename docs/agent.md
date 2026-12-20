@@ -130,7 +130,7 @@ CI still type-checks, lints and tests `apps/agent`. The capture conformance test
 
 ## Local InferLab suite
 
-`bun run dev suite` from InferOps starts a separate loopback Eve process for each CRM database.
+`bun run dev suite` from InferOps starts a separate loopback Eve process for each CRM database, only when `CRM_AGENT_ENABLED=1`.
 CRM chat, agent building, and deployed agent turns run through the host subscription gateway
 rather than Vercel AI Gateway. Local conversation routes retain central relationship grants,
 conversation ownership and the owner/admin management requirement for builder changes. The keyless local research tool searches public encyclopedia
