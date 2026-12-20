@@ -12,6 +12,13 @@ import { readCompanyHistory, readDealHistory } from "./accounts";
 import { AGENT_ACTION_EXECUTORS, isAgentActionType } from "./agent-actions";
 import { readCrmHistory } from "./crm";
 import { DISPATCH } from "./dispatch-config";
+import {
+	type ActionCapture,
+	NO_ACTION_CAPTURE,
+	recordActionCommitted,
+	recordActionFailed,
+	recordActionUnknown,
+} from "./infereval-actions";
 import { searchCrm } from "./lookup";
 import {
 	type LockedAgentRun,
@@ -239,6 +246,7 @@ export async function createRunActivity(
 		body?: string | null;
 		dueAt?: string | null;
 	},
+	capture: ActionCapture = NO_ACTION_CAPTURE,
 ) {
 	const run = await db.agentRun.findUnique({
 		where: { id: runId },
@@ -366,11 +374,22 @@ export async function createRunActivity(
 				},
 			});
 		});
+		await recordActionCommitted(capture, {
+			actionId: claim.actionId,
+			name: "crm.activity.create",
+			externalId: activityId,
+		});
 
 		return { actionId: claim.actionId, activityId, replayed: false };
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		await failRunAction(claim, "ACTION_REJECTED", message);
+		await recordActionFailed(
+			capture,
+			claim.actionId,
+			error instanceof Error ? error : new Error(message),
+			"error",
+		);
 		throw error;
 	}
 }
@@ -380,6 +399,7 @@ export async function postRunSlackMessage(
 	callId: string,
 	input: { text: string },
 	abortSignal?: AbortSignal,
+	capture: ActionCapture = NO_ACTION_CAPTURE,
 ) {
 	const run = await db.agentRun.findUnique({
 		where: { id: runId },
@@ -431,6 +451,8 @@ export async function postRunSlackMessage(
 	}
 
 	const { actionId, claimedAt } = claim;
+	let posting = false;
+	let delivered = false;
 	try {
 		await assertRunActive(runId);
 		const { clientMessageId } = slackActionMetadata.parse(claim.metadata);
@@ -447,10 +469,19 @@ export async function postRunSlackMessage(
 			clientMessageId,
 			{
 				abortSignal,
-				beforePost: () => holdRunActionClaim(runId, actionId, claimedAt),
+				beforePost: async () => {
+					await holdRunActionClaim(runId, actionId, claimedAt);
+					posting = true;
+				},
 			},
 		);
+		delivered = true;
 		const messageId = `${posted.channel}:${posted.ts}`;
+		const committed = {
+			actionId,
+			name: "slack.message.post",
+			externalId: messageId,
+		};
 		const completed = await db.agentAction.updateMany({
 			where: { id: actionId, status: "RUNNING", startedAt: claimedAt },
 			data: {
@@ -461,10 +492,12 @@ export async function postRunSlackMessage(
 		});
 		if (completed.count === 0) {
 			await recordDeliveryOutsideClaim(actionId, messageId);
+			await recordActionCommitted(capture, committed);
 			throw new Error(
 				"This agent run stopped while Slack was accepting the message.",
 			);
 		}
+		await recordActionCommitted(capture, committed);
 
 		return {
 			actionId,
@@ -474,7 +507,23 @@ export async function postRunSlackMessage(
 		};
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
-		await failRunAction(claim, slackActionErrorCode(message), message);
+		const code = slackActionErrorCode(message);
+		await failRunAction(claim, code, message);
+		if (delivered) throw error;
+		if (posting && !(error instanceof SlackRejectedError)) {
+			await recordActionUnknown(
+				capture,
+				actionId,
+				"slack_delivery_unconfirmed",
+			);
+		} else {
+			await recordActionFailed(
+				capture,
+				actionId,
+				error instanceof Error ? error : new Error(message),
+				code === "NOT_AUTHORISED" ? "denied" : "error",
+			);
+		}
 		throw error;
 	}
 }
@@ -715,19 +764,21 @@ async function slackApiRequest(
 	if (envelope.ok !== true) {
 		const reason = envelope.error ?? "rejected";
 		if (reason === "not_in_channel") {
-			throw new Error(
+			throw new SlackRejectedError(
 				"The Slack bot is not in the selected channel. Invite the app to that channel and retry the run.",
 			);
 		}
 		if (reason === "missing_scope") {
-			throw new Error(
+			throw new SlackRejectedError(
 				"Slack needs an additional permission. Reconnect Slack, then retry the run.",
 			);
 		}
-		throw new Error(`Slack rejected the message (${reason}).`);
+		throw new SlackRejectedError(`Slack rejected the message (${reason}).`);
 	}
 	return data;
 }
+
+class SlackRejectedError extends Error {}
 
 function slackActionErrorCode(message: string): string {
 	return message === "Slack is not connected." ||

@@ -7,6 +7,7 @@ import { queueEventAgentRuns } from "./custom-agent-dispatch";
 import { settledWithin } from "./deadline";
 import { DISPATCH } from "./dispatch-config";
 import { markRunning, settle } from "./enrichment";
+import { observeDirectTask } from "./infereval";
 import { runMcpToolDiscovery } from "./mcp-discovery";
 import { collapsing, runLimited } from "./pool";
 import { runPortrait } from "./portrait";
@@ -50,7 +51,9 @@ export async function runDirect(
 	handle: (task: LeasedTask) => Promise<void> = handleDirect,
 	timeoutMs: number = DISPATCH.sweep.itemTimeoutMs,
 ): Promise<void> {
-	const work: Promise<DirectOutcome> = handle(task).then(
+	const work: Promise<DirectOutcome> = observeDirectTask(task, () =>
+		handle(task),
+	).then(
 		() => ({ finished: true }) as const,
 		(error) => ({ finished: false, reason: reasonOf(error) }) as const,
 	);
@@ -253,6 +256,8 @@ export function taskAuth(task: LeasedTask, base: AppAuth = APP_AUTH): AppAuth {
 	return {
 		...base,
 		attributes: {
+			taskId: task.id,
+			taskAttempt: String(task.attempts),
 			taskKind: task.kind,
 			reason: task.reason,
 			budget: String(task.budget),

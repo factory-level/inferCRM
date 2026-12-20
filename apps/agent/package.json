@@ -25,6 +25,7 @@
 		"@crm/mcp-integrations": "workspace:*",
 		"@crm/telemetry": "workspace:*",
 		"@crm/validation": "workspace:*",
+		"@inferlab/infereval-capture": "npm:@factory-level/infereval-capture@^0.1.0",
 		"@modelcontextprotocol/sdk": "^1.32.1",
 		"ai": "^7.0.126",
 		"context.dev": "2.10.0",

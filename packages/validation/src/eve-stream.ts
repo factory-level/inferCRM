@@ -62,3 +62,17 @@ export const eveSettledAction = z
 	.catch({ callId: null, result: { callId: null }, action: { callId: null } });
 
 export type EveSettledAction = z.infer<typeof eveSettledAction>;
+
+export const eveStepReference = z.object({
+	data: z.object({
+		turnId: z.string().min(1),
+		stepIndex: z.number().int().nonnegative(),
+	}),
+});
+
+export type EveStepReference = z.infer<typeof eveStepReference>["data"];
+
+export function parseEveStepReference(event: unknown): EveStepReference | null {
+	const parsed = eveStepReference.safeParse(event);
+	return parsed.success ? parsed.data.data : null;
+}

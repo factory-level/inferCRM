@@ -2,9 +2,23 @@ import type { LanguageModel } from "ai";
 import { z } from "zod";
 
 type LocalModel = Extract<LanguageModel, { specificationVersion: "v3" }>;
+
+export const SUBSCRIPTION_PROVIDER = "inferlab.local-subscription";
+
+const tokenCount = z.number().int().nonnegative();
 type Options = Parameters<LocalModel["doGenerate"]>[0];
 
 const replySchema = z.object({
+	model: z.string().min(1).optional(),
+	usage: z
+		.object({
+			prompt_tokens: tokenCount,
+			completion_tokens: tokenCount,
+			prompt_tokens_details: z
+				.object({ cached_tokens: tokenCount.optional() })
+				.optional(),
+		})
+		.optional(),
 	choices: z.tuple([
 		z.object({
 			message: z.object({
@@ -142,7 +156,9 @@ export function subscriptionSelection(modelId?: string): LocalModelSelection {
 			throw new Error(
 				`Local subscription gateway answered ${response.status}.`,
 			);
-		const { message } = replySchema.parse(await response.json()).choices[0];
+		const reply = replySchema.parse(await response.json());
+		const { message } = reply.choices[0];
+		const cached = reply.usage?.prompt_tokens_details?.cached_tokens;
 		const content: Awaited<ReturnType<LocalModel["doGenerate"]>>["content"] =
 			[];
 		if (message.content) content.push({ type: "text", text: message.content });
@@ -162,23 +178,27 @@ export function subscriptionSelection(modelId?: string): LocalModelSelection {
 			},
 			usage: {
 				inputTokens: {
-					total: undefined,
-					noCache: undefined,
-					cacheRead: undefined,
+					total: reply.usage?.prompt_tokens,
+					noCache:
+						reply.usage && cached !== undefined
+							? reply.usage.prompt_tokens - cached
+							: undefined,
+					cacheRead: cached,
 					cacheWrite: undefined,
 				},
 				outputTokens: {
-					total: undefined,
+					total: reply.usage?.completion_tokens,
 					text: undefined,
 					reasoning: undefined,
 				},
 			},
+			response: { modelId: reply.model },
 			warnings: [],
 		};
 	};
 	const model: LocalModel = {
 		specificationVersion: "v3",
-		provider: "inferlab.local-subscription",
+		provider: SUBSCRIPTION_PROVIDER,
 		modelId: id,
 		supportedUrls: {},
 		doGenerate: generate,
@@ -188,6 +208,10 @@ export function subscriptionSelection(modelId?: string): LocalModelSelection {
 				stream: new ReadableStream({
 					start(controller) {
 						controller.enqueue({ type: "stream-start", warnings: [] });
+						controller.enqueue({
+							type: "response-metadata",
+							modelId: result.response?.modelId,
+						});
 						for (const entry of result.content) {
 							if (entry.type === "text") {
 								controller.enqueue({ type: "text-start", id: "text" });
