@@ -84,8 +84,26 @@ const inferops = inferopsOrigin
 		})()
 	: undefined;
 
+const inferopsPairing = (() => {
+	const url = optional("INFEROPS_WEBHOOK_URL");
+	const secret = optional("INFEROPS_WEBHOOK_SECRET");
+	if (!inferops || !url || !secret || secret.length < 32) return undefined;
+	try {
+		const match =
+			/^\/crm\/ingress\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(
+				new URL(url).pathname,
+			);
+		return match?.[1]
+			? { connectionId: match[1].toLowerCase(), secret }
+			: undefined;
+	} catch {
+		return undefined;
+	}
+})();
+
 export const env = {
 	inferops,
+	inferopsPairing,
 	cookiePrefix: optional("CRM_AUTH_COOKIE_PREFIX") ?? "crm",
 	apiUrl,
 	appUrl,

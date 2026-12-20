@@ -1,5 +1,11 @@
 import { validateInferopsSession } from "@crm/auth/inferops";
+import {
+	delegationAllowsRoute,
+	type InferopsDelegation,
+	InferopsDelegationError,
+} from "@crm/auth/inferops-delegation";
 import { canUseInferopsProcedure } from "@crm/auth/inferops-procedures";
+import { restRouteOfMeta } from "@crm/validation/inferops-delegation";
 import { Injectable } from "@nestjs/common";
 import { TRPCError } from "@trpc/server";
 import type {
@@ -15,6 +21,7 @@ import type { AuthedTrpcContext, BaseTrpcContext } from "../context.types";
 export class AuthMiddleware implements TRPCMiddleware {
 	async use(opts: MiddlewareOptions): Promise<MiddlewareResponse> {
 		const ctx = opts.ctx as BaseTrpcContext;
+		if (ctx.delegation) return this.delegated(opts, ctx, ctx.delegation);
 		const user = ctx.session?.user;
 
 		if (!user) {
@@ -50,5 +57,36 @@ export class AuthMiddleware implements TRPCMiddleware {
 		return admission
 			? withInferopsAuthority(() => opts.next({ ctx: nextCtx }))
 			: opts.next({ ctx: nextCtx });
+	}
+
+	private delegated(
+		opts: MiddlewareOptions,
+		ctx: BaseTrpcContext,
+		delegation: InferopsDelegation | InferopsDelegationError,
+	): Promise<MiddlewareResponse> | MiddlewareResponse {
+		if (delegation instanceof InferopsDelegationError)
+			throw new TRPCError({
+				code:
+					delegation.status === "UNAUTHORIZED"
+						? "UNAUTHORIZED"
+						: "SERVICE_UNAVAILABLE",
+				message: delegation.message,
+			});
+		if (
+			!delegationAllowsRoute(delegation, restRouteOfMeta(opts.meta)) ||
+			!canUseInferopsProcedure(
+				delegation.role,
+				opts.path,
+				opts.type,
+				delegation.permissions,
+			)
+		)
+			throw new TRPCError({
+				code: "FORBIDDEN",
+				message: "Your company access does not permit this CRM operation.",
+			});
+		setRequestUserId(delegation.user.id);
+		const nextCtx: AuthedTrpcContext = { ...ctx, user: delegation.user };
+		return withInferopsAuthority(() => opts.next({ ctx: nextCtx }));
 	}
 }
