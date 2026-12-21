@@ -11,15 +11,18 @@ import type { z } from "zod";
 import type { AuthedTrpcContext } from "../trpc/context.types";
 import { AuthMiddleware } from "../trpc/middlewares/auth.middleware";
 import { restMeta } from "../trpc/openapi";
+import { ContactFactsService } from "./contact-facts.service";
 import {
 	bulkResultOutput,
 	contactBasicOutput,
+	contactBriefInput,
 	contactBulkCompanyInput,
 	contactBulkInput,
 	contactBulkOwnerInput,
 	contactByIdOutput,
 	contactCreateInput,
 	contactEnrichOutput,
+	contactFactInput,
 	contactIdInput,
 	contactListInput,
 	contactListOutput,
@@ -27,6 +30,8 @@ import {
 	contactUpdateArgs,
 	decideFactOutput,
 	factDecisionInput,
+	recordFactOutput,
+	writeBriefOutput,
 } from "./contacts.contracts";
 import { ContactsService } from "./contacts.service";
 
@@ -35,6 +40,7 @@ import { ContactsService } from "./contacts.service";
 export class ContactsRouter {
 	constructor(
 		@Inject(ContactsService) private readonly contacts: ContactsService,
+		@Inject(ContactFactsService) private readonly facts: ContactFactsService,
 	) {}
 
 	@Query({
@@ -107,6 +113,24 @@ export class ContactsRouter {
 	})
 	async enrich(@Input("id") id: string) {
 		return this.contacts.enrich(id);
+	}
+
+	@Mutation({
+		input: contactFactInput,
+		output: recordFactOutput,
+		meta: restMeta("POST", "/contacts/{id}/facts", ["Contacts"]),
+	})
+	async recordFact(@Input() input: z.infer<typeof contactFactInput>) {
+		return this.facts.record(input);
+	}
+
+	@Mutation({
+		input: contactBriefInput,
+		output: writeBriefOutput,
+		meta: restMeta("POST", "/contacts/{id}/brief", ["Contacts"]),
+	})
+	async writeBrief(@Input() input: z.infer<typeof contactBriefInput>) {
+		return this.facts.brief(input);
 	}
 
 	@Mutation({
