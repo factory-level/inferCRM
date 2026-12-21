@@ -15,6 +15,7 @@ import {
 	contactFactInput,
 } from "../src/contacts/contacts.contracts";
 import { AuthMiddleware } from "../src/trpc/middlewares/auth.middleware";
+import type { RestIdempotency } from "../src/trpc/rest-idempotency";
 
 const suffix = process.env.TEST_RUN_ID ?? "contact-facts-spec";
 const emails = {
@@ -58,6 +59,12 @@ beforeEach(async () => {
 });
 
 afterAll(clean);
+
+const unusedIdempotency = {
+	run: () => {
+		throw new Error("No request here sends an idempotency key.");
+	},
+} as unknown as RestIdempotency;
 
 describe("POST /contacts/{id}/facts", () => {
 	it("stores nothing below the band floor", async () => {
@@ -240,7 +247,7 @@ describe("a delegated request to record a fact or write a brief", () => {
 			next: () => Promise.resolve({ ok: true, data: null, marker: "x" }),
 		} as unknown as MiddlewareOptions;
 		try {
-			await new AuthMiddleware().use(opts);
+			await new AuthMiddleware(unusedIdempotency).use(opts);
 			return null;
 		} catch (error) {
 			return (error as TRPCError).code;
