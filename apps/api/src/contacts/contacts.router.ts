@@ -24,12 +24,14 @@ import {
 	contactEnrichOutput,
 	contactFactInput,
 	contactIdInput,
+	contactJobChangeInput,
 	contactListInput,
 	contactListOutput,
 	contactNameOutput,
 	contactUpdateArgs,
 	decideFactOutput,
 	factDecisionInput,
+	jobChangeOutput,
 	recordFactOutput,
 	writeBriefOutput,
 } from "./contacts.contracts";
@@ -131,6 +133,18 @@ export class ContactsRouter {
 	})
 	async writeBrief(@Input() input: z.infer<typeof contactBriefInput>) {
 		return this.facts.brief(input);
+	}
+
+	@Mutation({
+		input: contactJobChangeInput,
+		output: jobChangeOutput,
+		meta: restMeta("POST", "/contacts/{id}/job-change", ["Contacts"]),
+	})
+	async jobChange(
+		@Ctx() ctx: AuthedTrpcContext,
+		@Input() input: z.infer<typeof contactJobChangeInput>,
+	) {
+		return this.facts.jobChange(input, ctx.user.id);
 	}
 
 	@Mutation({

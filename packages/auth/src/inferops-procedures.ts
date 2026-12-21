@@ -87,6 +87,7 @@ const mutations = new Map<string, InferopsCrmPermission>(
 		"contacts.decideFact": "crm-contact:update",
 		"contacts.recordFact": "crm-contact:update",
 		"contacts.writeBrief": "crm-contact:update",
+		"contacts.jobChange": "crm-contact:update",
 		"deals.create": "crm-deal:create",
 		"deals.update": "crm-deal:update",
 		"deals.archive": "crm-deal:archive",
