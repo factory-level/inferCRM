@@ -7,6 +7,7 @@ import {
 import { customerContactSectionsOutput } from "@crm/validation/customer-contacts";
 import { z } from "zod";
 import { bulkIdsInput } from "../crm/bulk";
+import { expectedRevision } from "../crm/revision";
 import { fieldEntity, recordFieldValues } from "../fields/fields.contracts";
 import { stageOutput } from "../pipelines/pipelines.contracts";
 import { activityFacetInput, listInput } from "../trpc/list-input";
@@ -77,6 +78,7 @@ export type CompanyUpdateInput = z.infer<typeof companyUpdateInput>;
 export const companyUpdateArgs = z.object({
 	id: z.string(),
 	data: companyUpdateInput,
+	expectedRevision,
 });
 
 export const companyIdInput = z.object({ id: z.string() });
@@ -198,6 +200,7 @@ const companyDetailPrimaryContactOutput = z.object({
 
 export const companyDetailOutput = z.object({
 	id: z.string(),
+	revision: z.string(),
 	name: z.string(),
 	domain: z.string().nullable(),
 	website: z.string().nullable(),

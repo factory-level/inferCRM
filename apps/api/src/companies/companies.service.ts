@@ -32,6 +32,7 @@ import {
 	type StampTargets,
 } from "../crm/activity-stamp.service";
 import { type BulkResult, requireOwner, runBulk } from "../crm/bulk";
+import { assertRevision, revisionOf } from "../crm/revision";
 import { blankToNull, toCents } from "../crm/values";
 import { ConversionService } from "../currency/conversion.service";
 import { InjectDatabase } from "../database/database.constants";
@@ -171,6 +172,7 @@ export class CompaniesService {
 			where: { id },
 			select: {
 				id: true,
+				updatedAt: true,
 				name: true,
 				domain: true,
 				website: true,
@@ -280,11 +282,13 @@ export class CompaniesService {
 			createdAt,
 			archivedAt,
 			lastActivityAt,
+			updatedAt,
 			...rest
 		} = company;
 
 		return {
 			...rest,
+			revision: revisionOf(updatedAt),
 			fields: await this.fields.valuesFor("COMPANY", id),
 			queued: await this.queue.isQueued({ companyId: id }),
 			contactSections: await listCustomerContacts(this.db, id),
@@ -496,7 +500,7 @@ export class CompaniesService {
 		};
 	}
 
-	async update(id: string, input: CompanyUpdateInput) {
+	async update(id: string, input: CompanyUpdateInput, expected?: string) {
 		const data: Prisma.CompanyUpdateInput = {};
 
 		if (input.name !== undefined) data.name = input.name.trim();
@@ -545,6 +549,7 @@ export class CompaniesService {
 
 		try {
 			const updated = await this.db.$transaction(async (tx) => {
+				await assertRevision(tx, "company", id, expected);
 				if (input.fields) {
 					await this.fields.applyValues(tx, "COMPANY", id, input.fields);
 				}

@@ -74,7 +74,7 @@ export class DealsRouter {
 		meta: restMeta("PATCH", "/deals/{id}", ["Deals"]),
 	})
 	async update(@Input() input: z.infer<typeof dealUpdateArgs>) {
-		return this.deals.update(input.id, input.data);
+		return this.deals.update(input.id, input.data, input.expectedRevision);
 	}
 
 	@Mutation({

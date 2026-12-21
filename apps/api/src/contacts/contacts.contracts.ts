@@ -2,6 +2,7 @@ import { EnrichmentStatus, FactBand, FactStatus, RecordSource } from "@crm/db";
 import { FIELD_ENTITIES, FIELD_TYPES } from "@crm/db/fields";
 import { z } from "zod";
 import { bulkIdsInput } from "../crm/bulk";
+import { expectedRevision } from "../crm/revision";
 import { recordFieldValues } from "../fields/fields.contracts";
 import { stageOutput } from "../pipelines/pipelines.contracts";
 import { activityFacetInput, listInput } from "../trpc/list-input";
@@ -51,6 +52,7 @@ export type ContactUpdateInput = z.infer<typeof contactUpdateInput>;
 export const contactUpdateArgs = z.object({
 	id: z.string(),
 	data: contactUpdateInput,
+	expectedRevision,
 });
 
 export const contactIdInput = z.object({ id: z.string() });
@@ -220,6 +222,7 @@ const contactDealOutput = z.object({
 
 export const contactByIdOutput = z.object({
 	id: z.string(),
+	revision: z.string(),
 	firstName: z.string(),
 	lastName: z.string().nullable(),
 	email: z.string().nullable(),

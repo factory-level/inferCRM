@@ -103,7 +103,7 @@ export class CompaniesRouter {
 		meta: restMeta("PATCH", "/companies/{id}", ["Companies"]),
 	})
 	async update(@Input() input: z.infer<typeof companyUpdateArgs>) {
-		return this.companies.update(input.id, input.data);
+		return this.companies.update(input.id, input.data, input.expectedRevision);
 	}
 
 	@Mutation({

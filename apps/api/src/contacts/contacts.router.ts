@@ -70,7 +70,7 @@ export class ContactsRouter {
 		meta: restMeta("PATCH", "/contacts/{id}", ["Contacts"]),
 	})
 	async update(@Input() input: z.infer<typeof contactUpdateArgs>) {
-		return this.contacts.update(input.id, input.data);
+		return this.contacts.update(input.id, input.data, input.expectedRevision);
 	}
 
 	@Mutation({

@@ -29,6 +29,11 @@ import {
 } from "../crm/activity-stamp.service";
 import { type BulkResult, requireOwner, runBulk } from "../crm/bulk";
 import {
+	assertRevision,
+	assertSameRevision,
+	revisionOf,
+} from "../crm/revision";
+import {
 	blankToNull,
 	decimalFromCents,
 	fromCents,
@@ -203,6 +208,7 @@ export class DealsService {
 			where: { id },
 			select: {
 				id: true,
+				updatedAt: true,
 				name: true,
 				description: true,
 				stage: { select: STAGE_SELECT },
@@ -239,11 +245,13 @@ export class DealsService {
 			fxRate,
 			fxRateAt,
 			archivedAt,
+			updatedAt,
 			...rest
 		} = deal;
 
 		return {
 			...rest,
+			revision: revisionOf(updatedAt),
 			fields: await this.fields.valuesFor("DEAL", id),
 			amountCents: toCents(amount),
 			baseAmountCents:
@@ -345,7 +353,7 @@ export class DealsService {
 		}
 	}
 
-	async update(id: string, input: DealUpdateInput) {
+	async update(id: string, input: DealUpdateInput, expected?: string) {
 		const data: Prisma.DealUpdateInput = {};
 
 		if (input.name !== undefined) data.name = input.name.trim();
@@ -393,6 +401,7 @@ export class DealsService {
 
 		try {
 			return await this.db.$transaction(async (tx) => {
+				await assertRevision(tx, "deal", id, expected);
 				if (input.fields) {
 					await this.fields.applyValues(tx, "DEAL", id, input.fields);
 				}
@@ -512,9 +521,14 @@ export class DealsService {
 		const closedReason = input.closedReason?.trim();
 		const transition = await this.agent.withCrmEvents(async (tx, emit) => {
 			const [locked] = await tx.$queryRaw<
-				Array<{ id: string; stageId: string; companyId: string }>
+				Array<{
+					id: string;
+					stageId: string;
+					companyId: string;
+					updatedAt: Date;
+				}>
 			>`
-				SELECT id, "stageId", "companyId"
+				SELECT id, "stageId", "companyId", "updatedAt"
 				FROM deal
 				WHERE id = ${input.id}
 				FOR UPDATE
@@ -523,6 +537,7 @@ export class DealsService {
 			if (!locked) {
 				throw new NotFoundException(`No deal with id ${input.id}.`);
 			}
+			assertSameRevision("deal", locked.updatedAt, input.expectedRevision);
 			const current = await tx.pipelineStage.findUniqueOrThrow({
 				where: { id: locked.stageId },
 				select: { outcome: true },
