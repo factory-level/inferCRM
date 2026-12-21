@@ -13,7 +13,7 @@
 		}
 	},
 	"migrations": {
-		"setDigest": "sha256:916212bf8983c391e38ec1a79c0621c888a83adbfd2b5d482853e9430a470cad",
+		"setDigest": "sha256:c513f5a07bba1cee6d9c0de254298d1571f80f7ce3926312d63d764fa5f2bfcd",
 		"mode": "expand",
 		"previousReadersCompatible": true,
 		"order": [
@@ -280,6 +280,10 @@
 			{
 				"id": "20261206150000_pipeline_stages",
 				"digest": "sha256:7ea62bd24366538c3ef4a15cfbf6d3c0b5a84fe1c44f478bb31d1c58b3adbbde"
+			},
+			{
+				"id": "20261221120000_rest_idempotency",
+				"digest": "sha256:ecc8a34a81f237cd016d152a08f4d22a1ce586ce6c0d184226cce0a4ba06a34a"
 			}
 		],
 		"after": []
