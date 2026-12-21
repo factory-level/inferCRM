@@ -1845,3 +1845,22 @@ model ExternalLinkRemoval {
 
   @@map("externalLinkRemoval")
 }
+
+enum RestIdempotencyState {
+  PENDING
+  DONE
+}
+
+model RestIdempotencyKey {
+  userId      String
+  key         String
+  operation   String
+  inputHash   String
+  state       RestIdempotencyState @default(PENDING)
+  outcome     Json?
+  createdAt   DateTime             @default(now())
+  completedAt DateTime?
+
+  @@id([userId, key])
+  @@index([createdAt])
+}
