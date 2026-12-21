@@ -1,6 +1,7 @@
 import { FIELD_ENTITIES, FIELD_TYPES } from "@crm/db/fields";
 import { z } from "zod";
 import { bulkIdsInput } from "../crm/bulk";
+import { expectedRevision } from "../crm/revision";
 import { currencyCode } from "../currency/currency.contracts";
 import { recordFieldValues } from "../fields/fields.contracts";
 import { stageOutput } from "../pipelines/pipelines.contracts";
@@ -86,6 +87,7 @@ export type DealUpdateInput = z.infer<typeof dealUpdateInput>;
 export const dealUpdateArgs = z.object({
 	id: z.string(),
 	data: dealUpdateInput,
+	expectedRevision,
 });
 
 export const dealIdInput = z.object({ id: z.string() });
@@ -94,6 +96,7 @@ export const setStageInput = z.object({
 	id: z.string(),
 	stageId,
 	closedReason: z.string().trim().optional(),
+	expectedRevision,
 });
 
 export type SetStageInput = z.infer<typeof setStageInput>;
@@ -250,6 +253,7 @@ export type DealListResult = z.infer<typeof dealListOutput>;
 
 export const dealDetailOutput = z.object({
 	id: z.string(),
+	revision: z.string(),
 	name: z.string(),
 	description: z.string().nullable(),
 	stage: stageOutput,

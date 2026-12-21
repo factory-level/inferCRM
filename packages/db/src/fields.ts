@@ -248,7 +248,24 @@ export type FieldWriter = {
 			select: { id: true };
 		}): Promise<{ id: string }[]>;
 	};
+	company: RecordToucher;
+	contact: RecordToucher;
+	deal: RecordToucher;
 };
+
+type RecordToucher = {
+	update(args: {
+		where: { id: string };
+		data: { updatedAt: Date };
+		select: { id: true };
+	}): Promise<unknown>;
+};
+
+function recordToucher(tx: FieldWriter, entity: FieldEntity): RecordToucher {
+	if (entity === "COMPANY") return tx.company;
+	if (entity === "CONTACT") return tx.contact;
+	return tx.deal;
+}
 
 export async function writeValues(
 	tx: FieldWriter,
@@ -294,6 +311,13 @@ export async function writeValues(
 			update: data,
 		});
 	}
+
+	if (writes.length > 0)
+		await recordToucher(tx, entity).update({
+			where: { id: recordId },
+			data: { updatedAt: new Date() },
+			select: { id: true },
+		});
 }
 
 type PendingWrite = {

@@ -25,6 +25,7 @@ import {
 	type StampTargets,
 } from "../crm/activity-stamp.service";
 import { type BulkResult, requireOwner, runBulk } from "../crm/bulk";
+import { assertRevision, revisionOf } from "../crm/revision";
 import { blankToNull, normalizeEmail, toCents } from "../crm/values";
 import { InjectDatabase } from "../database/database.constants";
 import { FieldsService } from "../fields/fields.service";
@@ -158,6 +159,7 @@ export class ContactsService {
 			where: { id },
 			select: {
 				id: true,
+				updatedAt: true,
 				firstName: true,
 				lastName: true,
 				email: true,
@@ -228,11 +230,20 @@ export class ContactsService {
 			contact.company?.id ?? null,
 		);
 
-		const { deals, createdAt, archivedAt, brief, facts, company, ...rest } =
-			contact;
+		const {
+			deals,
+			createdAt,
+			archivedAt,
+			brief,
+			facts,
+			company,
+			updatedAt,
+			...rest
+		} = contact;
 
 		return {
 			...rest,
+			revision: revisionOf(updatedAt),
 			company,
 			fields: await this.fields.valuesFor("CONTACT", id),
 			queued: await this.queue.isQueued({ contactId: id }),
@@ -469,7 +480,7 @@ export class ContactsService {
 		);
 	}
 
-	async update(id: string, input: ContactUpdateInput) {
+	async update(id: string, input: ContactUpdateInput, expected?: string) {
 		const data: Prisma.ContactUpdateInput = {};
 
 		if (input.firstName !== undefined) data.firstName = input.firstName.trim();
@@ -502,6 +513,7 @@ export class ContactsService {
 
 		try {
 			return await this.db.$transaction(async (tx) => {
+				await assertRevision(tx, "contact", id, expected);
 				if (input.fields) {
 					await this.fields.applyValues(tx, "CONTACT", id, input.fields);
 				}
