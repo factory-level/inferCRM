@@ -5,7 +5,7 @@ import {
 	nameMatchesLocalPart,
 	sameDomain,
 	searchTerms,
-} from "../agent/lib/names";
+} from "../src/names";
 
 describe("searchTerms", () => {
 	it("strips the initial off a run-together handle", () => {

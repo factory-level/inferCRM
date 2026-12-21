@@ -1,5 +1,5 @@
 import { db, StageOutcome } from "@crm/db";
-import { domainOf, normalise } from "./names";
+import { domainOf, normalise } from "@crm/facts/names";
 
 export type RecordKind = "contact" | "company" | "deal";
 

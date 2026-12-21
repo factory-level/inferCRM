@@ -5,8 +5,8 @@ import {
 	type FactSubject,
 	factColumn,
 	fillsBlank,
-} from "./facts";
-import { splitName } from "./names";
+} from "@crm/facts/facts";
+import { splitName } from "@crm/facts/names";
 
 const SCAN = 2000;
 

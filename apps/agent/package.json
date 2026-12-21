@@ -22,6 +22,7 @@
 		"@crm/auth": "workspace:*",
 		"@crm/db": "workspace:*",
 		"@crm/env": "workspace:*",
+		"@crm/facts": "workspace:*",
 		"@crm/mcp-integrations": "workspace:*",
 		"@crm/telemetry": "workspace:*",
 		"@crm/validation": "workspace:*",

@@ -1,6 +1,6 @@
 import { ActivityType, db, EmailDirection, StageOutcome } from "@crm/db";
+import { isDerivedName } from "@crm/facts/names";
 import { z } from "zod";
-import { isDerivedName } from "./names";
 
 const BODY_LIMIT = 4000;
 

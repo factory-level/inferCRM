@@ -1,8 +1,8 @@
+import type { Evidence } from "@crm/facts/evidence";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { changeWrite } from "../lib/approval";
 import { personForVerification } from "../lib/crm";
-import type { Evidence } from "../lib/evidence";
 import { recordFact } from "../lib/facts";
 import { focusOn } from "../lib/focus";
 import { assertResearchPurpose } from "../lib/session-purpose";

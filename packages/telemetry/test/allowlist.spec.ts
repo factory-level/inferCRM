@@ -93,9 +93,9 @@ describe("permittedEvidenceKind", () => {
 		expect(permittedEvidenceKind("ada@example.test")).toBe(OTHER);
 	});
 
-	it("mirrors the WEIGHTS map in lib/evidence.ts", () => {
+	it("mirrors the WEIGHTS map in @crm/facts/evidence", () => {
 		const source = readFileSync(
-			join(REPO, "apps", "agent", "agent", "lib", "evidence.ts"),
+			join(REPO, "packages", "facts", "src", "evidence.ts"),
 			"utf8",
 		);
 

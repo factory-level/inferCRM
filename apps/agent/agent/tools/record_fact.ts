@@ -1,9 +1,10 @@
+import type { Evidence, EvidenceKind } from "@crm/facts/evidence";
+import { WEIGHTS } from "@crm/facts/evidence";
+import { FACT_FIELDS, type FactField } from "@crm/facts/facts";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { changeWrite } from "../lib/approval";
-import type { Evidence, EvidenceKind } from "../lib/evidence";
-import { WEIGHTS } from "../lib/evidence";
-import { FACT_FIELDS, type FactField, recordFact } from "../lib/facts";
+import { recordFact } from "../lib/facts";
 import { focusOn } from "../lib/focus";
 import { assertResearchPurpose } from "../lib/session-purpose";
 
