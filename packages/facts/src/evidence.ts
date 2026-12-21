@@ -77,6 +77,8 @@ export const WEIGHTS = {
 	},
 } satisfies Record<EvidenceKind, Weighting>;
 
+export const EVIDENCE_KINDS = Object.keys(WEIGHTS) as EvidenceKind[];
+
 export type Evidence = {
 	kind: EvidenceKind;
 	detail: string;

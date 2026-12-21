@@ -1,5 +1,7 @@
 import { EnrichmentStatus, FactBand, FactStatus, RecordSource } from "@crm/db";
 import { FIELD_ENTITIES, FIELD_TYPES } from "@crm/db/fields";
+import { EVIDENCE_KINDS } from "@crm/facts/evidence";
+import { FACT_FIELDS } from "@crm/facts/facts";
 import { z } from "zod";
 import { bulkIdsInput } from "../crm/bulk";
 import { expectedRevision } from "../crm/revision";
@@ -77,6 +79,59 @@ export const factDecisionInput = z.object({
 });
 
 export type FactDecisionInput = z.infer<typeof factDecisionInput>;
+
+const evidenceInput = z.object({
+	kind: z.enum(EVIDENCE_KINDS),
+	detail: z.string().trim().min(1).max(500),
+	sourceUrl: z.url().max(2000).optional(),
+});
+
+const evidenceList = z.array(evidenceInput).min(1).max(20);
+
+export const contactFactInput = z.object({
+	id: z.string(),
+	field: z.enum(FACT_FIELDS),
+	value: z.string().trim().min(1).max(2000),
+	evidence: evidenceList,
+	method: z.string().trim().min(1).max(100),
+	sourceUrl: z.url().max(2000).optional(),
+});
+
+export type ContactFactInput = z.infer<typeof contactFactInput>;
+
+export const recordFactOutput = z.object({
+	stored: z.boolean(),
+	applied: z.boolean(),
+	score: z.number(),
+	band: z.enum(Object.values(FactBand) as [FactBand, ...FactBand[]]).nullable(),
+	rationale: z.string(),
+	reason: z.string().optional(),
+});
+
+const briefText = z.string().trim().min(1).max(500);
+
+export const contactBriefInput = z.object({
+	id: z.string(),
+	narrative: z.string().trim().min(1).max(4000),
+	sections: z.object({
+		currentRole: briefText.optional(),
+		tenure: briefText.optional(),
+		previousRoles: z.array(briefText).max(20).optional(),
+		seniority: briefText.optional(),
+		function: briefText.optional(),
+		location: briefText.optional(),
+	}),
+	evidence: evidenceList,
+	sourceUrl: z.url().max(2000).optional(),
+});
+
+export type ContactBriefInput = z.infer<typeof contactBriefInput>;
+
+export const writeBriefOutput = z.object({
+	written: z.boolean(),
+	score: z.number(),
+	reason: z.string().optional(),
+});
 
 const fieldValueOutput = z.union([
 	z.string(),
