@@ -1,5 +1,6 @@
 import { providerBrand } from "@crm/ui/lib/provider-brand";
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { requireSession } from "@/lib/session";
 import { getServerQueryClient, getServerTrpc } from "@/lib/trpc/server";
@@ -27,6 +28,10 @@ async function SupabaseConnectionPageContent({
 	const { slug } = await params;
 	const queryClient = getServerQueryClient();
 	const trpc = getServerTrpc();
+	const { enabled: agentOn } = await queryClient.fetchQuery(
+		trpc.settings.agentStatus.queryOptions(),
+	);
+	if (!agentOn) notFound();
 	const [data, inventory] = await Promise.all([
 		queryClient.fetchQuery(trpc.mcp.list.queryOptions()),
 		queryClient.fetchQuery(

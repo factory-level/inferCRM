@@ -182,6 +182,10 @@ export class EnvironmentVariables {
 
 	@IsOptional()
 	@IsString()
+	CRM_AGENT_ENABLED?: string;
+
+	@IsOptional()
+	@IsString()
 	@Matches(/^[A-Za-z0-9+/]{43}=$/, {
 		message: "MCP_ENCRYPTION_KEY must contain exactly 32 base64-encoded bytes.",
 	})

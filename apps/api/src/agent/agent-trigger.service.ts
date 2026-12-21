@@ -3,6 +3,7 @@ import { PRIORITY } from "@crm/db/agent-tasks";
 import { CRM_EVENT_CATALOG, type CrmEventType } from "@crm/db/crm-events";
 import { RECORD_ID_COLUMNS } from "@crm/db/fields";
 import { lockIdempotencyKey } from "@crm/db/idempotency";
+import { AGENT_SWITCH, agentEnabled } from "@crm/env/agent";
 import { fieldBackfillPayload } from "@crm/validation/field-backfill";
 import {
 	ForbiddenException,
@@ -15,6 +16,8 @@ import { InjectDatabase } from "../database/database.constants";
 import { WebhookOutboxService } from "../webhooks/webhook-outbox.service";
 import { AGENT_DISPATCH } from "./agent-dispatch.config";
 import { bridge } from "./bridge";
+
+const nativeAgentOff = () => hasInferopsAuthority() || !agentEnabled();
 
 export type CrmEventInput = {
 	[Type in CrmEventType]: {
@@ -221,7 +224,7 @@ export class AgentTriggerService {
 			const emitted: CrmEventInput[] = [];
 			const completed = await work(tx, async (input) => {
 				emitted.push(input);
-				if (hasInferopsAuthority()) return;
+				if (nativeAgentOff()) return;
 				pending.push(input);
 			});
 			await this.createEventTasks(tx, pending);
@@ -250,7 +253,7 @@ export class AgentTriggerService {
 		ids: string[],
 		reason: string,
 	): Promise<{ queued: number }> {
-		if (hasInferopsAuthority()) return { queued: 0 };
+		if (nativeAgentOff()) return { queued: 0 };
 		const recordIds = [...new Set(ids)];
 		if (recordIds.length === 0 || keys.length === 0) return { queued: 0 };
 
@@ -285,7 +288,7 @@ export class AgentTriggerService {
 		ids: string[],
 		reason: string,
 	): Promise<{ queued: number; merged: number }> {
-		if (hasInferopsAuthority() || ids.length === 0 || keys.length === 0) {
+		if (nativeAgentOff() || ids.length === 0 || keys.length === 0) {
 			return { queued: 0, merged: 0 };
 		}
 
@@ -447,7 +450,7 @@ export class AgentTriggerService {
 		budget?: number;
 		priority?: number;
 	}): Promise<{ queued: number; alreadyQueued: number }> {
-		if (hasInferopsAuthority()) return { queued: 0, alreadyQueued: 0 };
+		if (nativeAgentOff()) return { queued: 0, alreadyQueued: 0 };
 		const subject = input.contactIds ? "contactId" : "companyId";
 		const ids = [...new Set(input.contactIds ?? input.companyIds ?? [])];
 		if (ids.length === 0) return { queued: 0, alreadyQueued: 0 };
@@ -524,6 +527,10 @@ export class AgentTriggerService {
 				throw new ForbiddenException(
 					"Central record authority does not permit native agent execution.",
 				);
+			return false;
+		}
+		if (!agentEnabled()) {
+			if (required) throw new ForbiddenException(AGENT_SWITCH.offMessage);
 			return false;
 		}
 		try {
@@ -613,7 +620,7 @@ export class AgentTriggerService {
 	}
 
 	canReachAgent(): boolean {
-		return !hasInferopsAuthority() && bridge() !== null;
+		return !nativeAgentOff() && bridge() !== null;
 	}
 
 	mcpToolDiscoveryQueued(): void {

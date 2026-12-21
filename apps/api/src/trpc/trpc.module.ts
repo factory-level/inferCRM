@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { TRPCModule } from "nestjs-trpc";
 import { ContextLogger } from "../logging/context-logger";
 import { formatTrpcError } from "./error-formatter";
+import { AgentEnabledMiddleware } from "./middlewares/agent-enabled.middleware";
 import { AuthMiddleware } from "./middlewares/auth.middleware";
 import { DomainErrorMiddleware } from "./middlewares/domain-error.middleware";
 import { LoggingMiddleware } from "./middlewares/logging.middleware";
@@ -27,7 +28,8 @@ import { TrpcErrorHandler } from "./trpc-error.handler";
 		DomainErrorMiddleware,
 		AuthMiddleware,
 		SessionOnlyMiddleware,
+		AgentEnabledMiddleware,
 	],
-	exports: [AuthMiddleware, SessionOnlyMiddleware],
+	exports: [AuthMiddleware, SessionOnlyMiddleware, AgentEnabledMiddleware],
 })
 export class TrpcModule {}

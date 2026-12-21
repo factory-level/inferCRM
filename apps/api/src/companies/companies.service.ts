@@ -24,6 +24,7 @@ import {
 	NotFoundException,
 } from "@nestjs/common";
 import { AgentQueueService } from "../agent/agent-queue.service";
+import { assertAgentEnabled } from "../agent/agent-switch";
 import { AgentTriggerService } from "../agent/agent-trigger.service";
 import { ARCHIVE } from "../archive/archive-config";
 import {
@@ -709,6 +710,7 @@ export class CompaniesService {
 	}
 
 	async bulkEnrich(ids: string[]): Promise<BulkResult> {
+		assertAgentEnabled();
 		return runBulk(ids, (id) => this.enrich(id));
 	}
 
@@ -725,6 +727,7 @@ export class CompaniesService {
 	}
 
 	async enrich(id: string): Promise<{ id: string; queued: boolean }> {
+		assertAgentEnabled();
 		const company = await this.db.company.findUnique({
 			where: { id },
 			select: { id: true, updatedAt: true },
@@ -750,6 +753,7 @@ export class CompaniesService {
 	}
 
 	async research(id: string, actingUserId: string) {
+		assertAgentEnabled();
 		const company = await this.db.company.findUnique({
 			where: { id },
 			select: { id: true, domain: true },

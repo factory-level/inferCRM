@@ -28,6 +28,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { AgentChatNav } from "@/components/agent-builder/agent-builder-sidebar";
 import { usePrefetchSection } from "@/components/crm/section-prefetch";
 import { useTRPC } from "@/lib/trpc/client";
+import { useAgentEnabled } from "@/lib/use-agent-enabled";
 import { useWorkspaceUrl } from "@/lib/use-workspace-url";
 
 type NavItem = {
@@ -36,6 +37,7 @@ type NavItem = {
 	icon: LucideIcon;
 	match: "exact" | "prefix";
 	related?: string[];
+	agent?: boolean;
 };
 
 type WorkspaceData = {
@@ -57,6 +59,7 @@ const PRIMARY: NavItem[] = [
 		icon: MessagesSquareIcon,
 		match: "prefix",
 		related: ["/agents"],
+		agent: true,
 	},
 	{
 		title: "Customers",
@@ -154,6 +157,7 @@ export function WorkspaceNav({
 	const pathname = usePathname();
 	const workspaceUrl = useWorkspaceUrl();
 	const prefetchSection = usePrefetchSection();
+	const agentOn = useAgentEnabled();
 
 	const resolve = (item: NavItem): NavItem => ({
 		...item,
@@ -201,7 +205,8 @@ export function WorkspaceNav({
 		);
 	}
 
-	const items = PRIMARY.map(resolve);
+	const primary = PRIMARY.filter((item) => agentOn || !item.agent);
+	const items = primary.map(resolve);
 	const chat = items.find((item) => item.href === workspaceUrl("/chat"));
 
 	if (chat && isActive(chat, pathname)) {
@@ -239,7 +244,7 @@ export function WorkspaceNav({
 			footer={link(settings, SETTINGS.href)}
 		>
 			<AppSidebarGroup>
-				{items.map((item, index) => link(item, PRIMARY[index]?.href ?? "/"))}
+				{items.map((item, index) => link(item, primary[index]?.href ?? "/"))}
 			</AppSidebarGroup>
 		</AppSidebar>
 	);

@@ -33,6 +33,7 @@ const queries = new Set([
 	"fields.coverage",
 	"savedViews.list",
 	"currency.settings",
+	"settings.agentStatus",
 	"settings.researchKey",
 	"settings.agentModel",
 	"settings.modelCatalog",

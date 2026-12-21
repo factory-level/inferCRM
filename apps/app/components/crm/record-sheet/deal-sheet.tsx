@@ -59,6 +59,7 @@ import { entityLogoTone } from "@/lib/recent-records";
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
 import type { RouterOutputs } from "@/lib/trpc/types";
+import { useAgentEnabled } from "@/lib/use-agent-enabled";
 import { AttachDealContact } from "./quick-add";
 import { RecordActions } from "./record-actions";
 import { AddRow, RecordSheetFrame } from "./record-parts";
@@ -122,6 +123,7 @@ const DATE_OPTIONS: Intl.DateTimeFormatOptions = {
 };
 
 export function DealSheet({ dealId }: { dealId: string }) {
+	const agentOn = useAgentEnabled();
 	const trpc = useTRPC();
 	const openRecord = useOpenRecord();
 	const {
@@ -250,7 +252,7 @@ export function DealSheet({ dealId }: { dealId: string }) {
 					) : null
 				}
 				rail={deal ? <DealRail deal={deal} /> : null}
-				tabs={tabs}
+				tabs={agentOn ? tabs : tabs.filter((tab) => tab.value !== "agent")}
 				tab={tab}
 				onTabChange={setTab}
 			/>

@@ -10,6 +10,7 @@ import {
 	NotFoundException,
 } from "@nestjs/common";
 import { AgentAccessService } from "../agent/agent-access.service";
+import { assertAgentEnabled } from "../agent/agent-switch";
 import { AgentTriggerService } from "../agent/agent-trigger.service";
 import { InjectDatabase } from "../database/database.constants";
 import type {
@@ -161,6 +162,7 @@ export class SlackConnectionService {
 
 	async refreshPeople(userId: string): Promise<SlackRefreshPeopleResult> {
 		await this.access.assertMember(userId);
+		assertAgentEnabled();
 		const account = await this.db.account.findFirst({
 			where: { providerId: "slack", accessToken: { not: null } },
 			orderBy: { updatedAt: "desc" },
@@ -258,6 +260,7 @@ export class SlackConnectionService {
 		userId: string,
 	): Promise<SlackJoinChannelResult> {
 		await this.access.assertMember(userId);
+		assertAgentEnabled();
 		const channel = await this.db.slackChannel.findUnique({
 			where: { id: input.channelId },
 			select: { id: true, name: true, isMember: true, isPrivate: true },
@@ -285,6 +288,7 @@ export class SlackConnectionService {
 		userId: string,
 	): Promise<SlackCreateChannelResult> {
 		await this.access.assertMember(userId);
+		assertAgentEnabled();
 		const existing = await this.db.slackChannel.findFirst({
 			where: { name: input.name },
 			select: { id: true },

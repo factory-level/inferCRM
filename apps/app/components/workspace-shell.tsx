@@ -11,6 +11,7 @@ import { parseAsBoolean, useQueryState } from "nuqs";
 import { Suspense } from "react";
 import { useMobileNav } from "@/components/mobile-nav";
 import { SEARCH_PARAM } from "@/lib/search-param-keys";
+import { useAgentEnabled } from "@/lib/use-agent-enabled";
 import { useWorkspaceUrl } from "@/lib/use-workspace-url";
 
 const SEARCH_PLACEHOLDER = "Search companies, contacts and deals…";
@@ -32,6 +33,9 @@ function WorkspaceHome() {
 
 function WorkspaceChatLink() {
 	const workspaceUrl = useWorkspaceUrl();
+	const agentOn = useAgentEnabled();
+
+	if (!agentOn) return null;
 
 	return (
 		<AgentPresence label={CHAT_LABEL} asChild>

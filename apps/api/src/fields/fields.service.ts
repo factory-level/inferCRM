@@ -24,6 +24,7 @@ import {
 	Injectable,
 	NotFoundException,
 } from "@nestjs/common";
+import { assertAgentEnabled } from "../agent/agent-switch";
 import { AgentTriggerService } from "../agent/agent-trigger.service";
 import { InjectDatabase } from "../database/database.constants";
 import type {
@@ -302,6 +303,7 @@ export class FieldsService {
 	}
 
 	async backfill(id: string): Promise<{ queued: boolean }> {
+		assertAgentEnabled();
 		const definition = await this.db.fieldDefinition.findUnique({
 			where: { id },
 			select: {

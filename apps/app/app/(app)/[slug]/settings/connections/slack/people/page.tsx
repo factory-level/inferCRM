@@ -23,8 +23,13 @@ async function SlackPeoplePageContent({ params }: SlackPeoplePageProps) {
 	const { slug } = await params;
 	const queryClient = getServerQueryClient();
 	const trpc = getServerTrpc();
-	const status = await queryClient.fetchQuery(trpc.slack.status.queryOptions());
-	if (!status.connected) redirect(`/${slug}/settings/connections/slack`);
+	const [status, agent] = await Promise.all([
+		queryClient.fetchQuery(trpc.slack.status.queryOptions()),
+		queryClient.fetchQuery(trpc.settings.agentStatus.queryOptions()),
+	]);
+	if (!status.connected || !agent.enabled) {
+		redirect(`/${slug}/settings/connections/slack`);
+	}
 	const matches = await queryClient.fetchQuery(
 		trpc.slack.matches.queryOptions(),
 	);

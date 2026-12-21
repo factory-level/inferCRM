@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { AUTH_COOKIE_PREFIX } from "@crm/auth/cookies";
+import { AGENT_SWITCH } from "@crm/env/agent";
 import { NextRequest } from "next/server";
 import { readResearchGate, readWorkspaceGate } from "../lib/onboarding";
 import { proxy } from "../proxy";
@@ -16,14 +17,19 @@ const realLocalDev = process.env.CRM_LOCAL_DEV;
 
 const realNodeEnv = process.env.NODE_ENV;
 
+const realAgentSwitch = process.env[AGENT_SWITCH.variable];
+
 beforeEach(() => {
 	localDev(undefined, realNodeEnv);
+	process.env[AGENT_SWITCH.variable] = AGENT_SWITCH.on;
 });
 
 afterEach(() => {
 	globalThis.fetch = realFetch;
 	marketing(realMarketing);
 	localDev(realLocalDev, realNodeEnv);
+	if (realAgentSwitch === undefined) delete process.env[AGENT_SWITCH.variable];
+	else process.env[AGENT_SWITCH.variable] = realAgentSwitch;
 });
 
 function localDev(value: string | undefined, nodeEnv: string | undefined) {
@@ -147,6 +153,20 @@ describe("readWorkspaceGate", () => {
 });
 
 describe("readResearchGate", () => {
+	it("is settled without asking the API while the CRM agent is off", async () => {
+		const calls: string[] = [];
+		stub(async (url) => {
+			calls.push(url);
+			return json(researchKey(false));
+		});
+		delete process.env[AGENT_SWITCH.variable];
+
+		expect(await readResearchGate(request("/", [SESSION_COOKIE]))).toBe(
+			"settled",
+		);
+		expect(calls).toEqual([]);
+	});
+
 	it("is settled once a key is saved, and required until then", async () => {
 		answerWith(researchKey(true));
 		expect(await readResearchGate(request("/", [SESSION_COOKIE]))).toBe(

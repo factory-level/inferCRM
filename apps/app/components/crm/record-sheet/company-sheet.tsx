@@ -51,6 +51,7 @@ import { hasCompanyLinks } from "@/lib/social-links";
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
 import type { RouterOutputs } from "@/lib/trpc/types";
+import { useAgentEnabled } from "@/lib/use-agent-enabled";
 import {
 	CustomerContactSections,
 	customerContactCount,
@@ -110,6 +111,7 @@ const DEAL_COLUMNS = [
 ];
 
 export function CompanySheet({ companyId }: { companyId: string }) {
+	const agentOn = useAgentEnabled();
 	const trpc = useTRPC();
 	const {
 		tab,
@@ -267,7 +269,7 @@ export function CompanySheet({ companyId }: { companyId: string }) {
 					) : null
 				}
 				rail={company ? <CompanyRail company={company} /> : null}
-				tabs={tabs}
+				tabs={agentOn ? tabs : tabs.filter((tab) => tab.value !== "agent")}
 				tab={tab}
 				onTabChange={setTab}
 			/>
