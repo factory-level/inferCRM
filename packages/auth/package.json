@@ -14,6 +14,7 @@
 		"./env": "./src/env.ts",
 		"./inferops": "./src/inferops.ts",
 		"./inferops-apps": "./src/inferops-apps.ts",
+		"./inferops-delegation": "./src/inferops-delegation.ts",
 		"./inferops-permissions": "./src/inferops-permissions.ts",
 		"./inferops-procedures": "./src/inferops-procedures.ts",
 		"./key-route-guard": "./src/key-route-guard.ts",
