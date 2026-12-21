@@ -30,6 +30,7 @@ export const dealListInput = listInput
 	.extend({
 		status: z.string().default("all"),
 		owner: z.array(z.string()).default([]),
+		company: z.array(z.string()).max(50).default([]),
 		stage: z.array(z.string()).default([]),
 		closing: z.array(z.string()).default([]),
 		fields: z.record(z.string(), z.array(z.string())).default({}),
