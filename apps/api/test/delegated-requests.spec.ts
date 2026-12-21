@@ -15,6 +15,13 @@ import type {
 	BaseTrpcContext,
 } from "../src/trpc/context.types";
 import { AuthMiddleware } from "../src/trpc/middlewares/auth.middleware";
+import type { RestIdempotency } from "../src/trpc/rest-idempotency";
+
+const unusedIdempotency = {
+	run: () => {
+		throw new Error("No request here sends an idempotency key.");
+	},
+} as unknown as RestIdempotency;
 
 const decisions = (allow: (p: string) => boolean): InferopsCrmDecisions =>
 	Object.fromEntries(
@@ -74,7 +81,7 @@ async function call(
 		},
 	} as unknown as MiddlewareOptions;
 	try {
-		await new AuthMiddleware().use(opts);
+		await new AuthMiddleware(unusedIdempotency).use(opts);
 		return { reached, error: null as TRPCError | null };
 	} catch (error) {
 		return { reached, error: error as TRPCError };

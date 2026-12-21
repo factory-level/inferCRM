@@ -6,6 +6,11 @@ import {
 } from "@crm/auth/inferops-delegation";
 import { canUseInferopsProcedure } from "@crm/auth/inferops-procedures";
 import { restRouteOfMeta } from "@crm/validation/inferops-delegation";
+import {
+	parseRestIdempotencyInput,
+	parseRestIdempotencyKey,
+	REST_IDEMPOTENCY_HEADER,
+} from "@crm/validation/rest-idempotency";
 import { Injectable } from "@nestjs/common";
 import { TRPCError } from "@trpc/server";
 import type {
@@ -16,9 +21,12 @@ import type {
 import { withInferopsAuthority } from "../../auth/inferops-authority";
 import { setRequestUserId } from "../../logging/request-context";
 import type { AuthedTrpcContext, BaseTrpcContext } from "../context.types";
+import { RestIdempotency } from "../rest-idempotency";
 
 @Injectable()
 export class AuthMiddleware implements TRPCMiddleware {
+	constructor(private readonly idempotency: RestIdempotency) {}
+
 	async use(opts: MiddlewareOptions): Promise<MiddlewareResponse> {
 		const ctx = opts.ctx as BaseTrpcContext;
 		if (ctx.delegation) return this.delegated(opts, ctx, ctx.delegation);
@@ -59,11 +67,11 @@ export class AuthMiddleware implements TRPCMiddleware {
 			: opts.next({ ctx: nextCtx });
 	}
 
-	private delegated(
+	private async delegated(
 		opts: MiddlewareOptions,
 		ctx: BaseTrpcContext,
 		delegation: InferopsDelegation | InferopsDelegationError,
-	): Promise<MiddlewareResponse> | MiddlewareResponse {
+	): Promise<MiddlewareResponse> {
 		if (delegation instanceof InferopsDelegationError)
 			throw new TRPCError({
 				code:
@@ -87,6 +95,24 @@ export class AuthMiddleware implements TRPCMiddleware {
 			});
 		setRequestUserId(delegation.user.id);
 		const nextCtx: AuthedTrpcContext = { ...ctx, user: delegation.user };
-		return withInferopsAuthority(() => opts.next({ ctx: nextCtx }));
+		const run = () => withInferopsAuthority(() => opts.next({ ctx: nextCtx }));
+		const header = ctx.req?.headers[REST_IDEMPOTENCY_HEADER];
+		if (opts.type !== "mutation" || header === undefined) return run();
+		const key = parseRestIdempotencyKey(header);
+		if (key === null)
+			throw new TRPCError({
+				code: "BAD_REQUEST",
+				message:
+					"Idempotency-Key must be 1 to 200 letters, digits, '.', '_', ':' or '-'.",
+			});
+		return this.idempotency.run(
+			{
+				userId: delegation.user.id,
+				key,
+				operation: opts.path,
+				input: parseRestIdempotencyInput(await opts.getRawInput()),
+			},
+			run,
+		);
 	}
 }

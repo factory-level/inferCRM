@@ -7,6 +7,7 @@ import { AuthMiddleware } from "./middlewares/auth.middleware";
 import { DomainErrorMiddleware } from "./middlewares/domain-error.middleware";
 import { LoggingMiddleware } from "./middlewares/logging.middleware";
 import { SessionOnlyMiddleware } from "./middlewares/session-only.middleware";
+import { RestIdempotency } from "./rest-idempotency";
 import { TrpcContext } from "./trpc.context";
 import { TrpcErrorHandler } from "./trpc-error.handler";
 
@@ -27,9 +28,15 @@ import { TrpcErrorHandler } from "./trpc-error.handler";
 		LoggingMiddleware,
 		DomainErrorMiddleware,
 		AuthMiddleware,
+		RestIdempotency,
 		SessionOnlyMiddleware,
 		AgentEnabledMiddleware,
 	],
-	exports: [AuthMiddleware, SessionOnlyMiddleware, AgentEnabledMiddleware],
+	exports: [
+		AuthMiddleware,
+		RestIdempotency,
+		SessionOnlyMiddleware,
+		AgentEnabledMiddleware,
+	],
 })
 export class TrpcModule {}
