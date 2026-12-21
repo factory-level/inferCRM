@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { canonicalValue, sameValue } from "../agent/lib/facts";
+import { canonicalValue, sameValue } from "../src/facts";
 
 describe("sameValue", () => {
 	it("ignores a trailing slash", () => {

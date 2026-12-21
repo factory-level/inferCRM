@@ -1,5 +1,5 @@
 import { db, EnrichmentStatus, type Prisma } from "@crm/db";
-import { domainOf, isDerivedName } from "./names";
+import { domainOf, isDerivedName } from "@crm/facts/names";
 import type { Person } from "./socials";
 
 export type WorkItem = {

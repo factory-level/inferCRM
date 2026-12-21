@@ -1,0 +1,25 @@
+{
+	"name": "@crm/facts",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		"./evidence": "./src/evidence.ts",
+		"./facts": "./src/facts.ts",
+		"./names": "./src/names.ts"
+	},
+	"scripts": {
+		"check-types": "tsc --noEmit",
+		"lint": "biome check .",
+		"test": "bun test",
+		"clean": "rm -rf .turbo node_modules"
+	},
+	"dependencies": {
+		"@crm/db": "workspace:*"
+	},
+	"devDependencies": {
+		"@crm/typescript-config": "workspace:*",
+		"@types/node": "^24.10.1",
+		"typescript": "5.9.2"
+	}
+}

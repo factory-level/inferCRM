@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { namesMatch } from "../agent/lib/names";
+import { namesMatch } from "@crm/facts/names";
 import { extractSocialUrls, parseSocialUrl } from "../agent/lib/socials";
 
 describe("parseSocialUrl", () => {

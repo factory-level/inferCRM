@@ -21,6 +21,7 @@
         "@crm/auth": "workspace:*",
         "@crm/db": "workspace:*",
         "@crm/env": "workspace:*",
+        "@crm/facts": "workspace:*",
         "@crm/mcp-integrations": "workspace:*",
         "@crm/telemetry": "workspace:*",
         "@crm/validation": "workspace:*",
@@ -174,6 +175,18 @@
     "packages/env": {
       "name": "@crm/env",
       "version": "0.0.0",
+      "devDependencies": {
+        "@crm/typescript-config": "workspace:*",
+        "@types/node": "^24.10.1",
+        "typescript": "5.9.2",
+      },
+    },
+    "packages/facts": {
+      "name": "@crm/facts",
+      "version": "0.0.0",
+      "dependencies": {
+        "@crm/db": "workspace:*",
+      },
       "devDependencies": {
         "@crm/typescript-config": "workspace:*",
         "@types/node": "^24.10.1",
@@ -492,6 +505,8 @@
     "@crm/db": ["@crm/db@workspace:packages/db"],
 
     "@crm/env": ["@crm/env@workspace:packages/env"],
+
+    "@crm/facts": ["@crm/facts@workspace:packages/facts"],
 
     "@crm/mcp-integrations": ["@crm/mcp-integrations@workspace:packages/mcp-integrations"],
 

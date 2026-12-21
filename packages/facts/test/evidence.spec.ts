@@ -4,7 +4,7 @@ import {
 	bandFor,
 	type Evidence,
 	scoreEvidence,
-} from "../agent/lib/evidence";
+} from "../src/evidence";
 
 const of = (...kinds: Evidence["kind"][]): Evidence[] =>
 	kinds.map((kind) => ({ kind, detail: `saw ${kind}` }));

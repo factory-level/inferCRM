@@ -1,10 +1,10 @@
-import { z } from "zod";
-import type { Evidence } from "./evidence";
+import type { Evidence } from "@crm/facts/evidence";
 import {
 	looksLikeSameCompany,
 	nameMatchesLocalPart,
 	namesMatch,
-} from "./names";
+} from "@crm/facts/names";
+import { z } from "zod";
 import { ask } from "./perplexity";
 
 const text = z.string().trim().min(1).nullable().catch(null);

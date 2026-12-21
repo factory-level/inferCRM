@@ -2,7 +2,7 @@ import {
 	looksLikeSameCompany,
 	nameMatchesLocalPart,
 	sameDomain,
-} from "./names";
+} from "@crm/facts/names";
 import type { Person } from "./people";
 
 export type IdentityClaim = {

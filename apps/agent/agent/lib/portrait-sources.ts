@@ -1,7 +1,7 @@
+import { namesMatch } from "@crm/facts/names";
 import { z } from "zod";
 import { CONTEXT } from "./context-config";
 import { extract, type JsonSchema } from "./context-dev";
-import { namesMatch } from "./names";
 import { personByProfileUrl, slugFromProfileUrl } from "./people";
 
 export type PortraitSource = "linkedin" | "github" | "employer-site";

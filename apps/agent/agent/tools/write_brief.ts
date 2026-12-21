@@ -1,8 +1,8 @@
+import type { Evidence, EvidenceKind } from "@crm/facts/evidence";
+import { WEIGHTS } from "@crm/facts/evidence";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { changeWrite } from "../lib/approval";
-import type { Evidence, EvidenceKind } from "../lib/evidence";
-import { WEIGHTS } from "../lib/evidence";
 import { writeBrief } from "../lib/facts";
 import { focusOn } from "../lib/focus";
 import { assertResearchPurpose } from "../lib/session-purpose";

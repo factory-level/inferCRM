@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { db } from "@crm/db";
-import type { Evidence } from "../agent/lib/evidence";
+import type { Evidence } from "@crm/facts/evidence";
 import { recordFact, writeBrief } from "../agent/lib/facts";
 
 const suffix = process.env.TEST_RUN_ID ?? "facts-spec";
