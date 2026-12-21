@@ -6,6 +6,7 @@
 	"exports": {
 		"./evidence": "./src/evidence.ts",
 		"./facts": "./src/facts.ts",
+		"./job-change": "./src/job-change.ts",
 		"./names": "./src/names.ts"
 	},
 	"scripts": {

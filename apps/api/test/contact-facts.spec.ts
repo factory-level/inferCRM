@@ -14,6 +14,7 @@ import {
 	contactBriefInput,
 	contactFactInput,
 } from "../src/contacts/contacts.contracts";
+import { ActivityStampService } from "../src/crm/activity-stamp.service";
 import { AuthMiddleware } from "../src/trpc/middlewares/auth.middleware";
 import type { RestIdempotency } from "../src/trpc/rest-idempotency";
 
@@ -23,7 +24,9 @@ const emails = {
 	owned: `owned.${suffix}@example.test`,
 };
 
-const facts = new ContactFactsService(db);
+const facts = new ContactFactsService(db, new ActivityStampService(db));
+const userId = `contact-facts-user-${suffix}`;
+const domain = `globex-${suffix}.test`;
 const ids = { blank: "", owned: "" };
 
 const seen = (...kinds: Evidence["kind"][]): Evidence[] =>
@@ -37,13 +40,19 @@ const fact = (
 ) => ({ id: contactId, field, value, evidence, method: "rest.test" });
 
 async function clean() {
+	await db.activity.deleteMany({ where: { createdById: userId } });
 	await db.contact.deleteMany({
 		where: { email: { in: Object.values(emails) } },
 	});
+	await db.company.deleteMany({ where: { domain } });
+	await db.user.deleteMany({ where: { id: userId } });
 }
 
 beforeEach(async () => {
 	await clean();
+	await db.user.create({
+		data: { id: userId, name: "Rep", email: `${userId}@example.test` },
+	});
 	ids.blank = (
 		await db.contact.create({
 			data: { firstName: "Blank", email: emails.blank },
@@ -202,7 +211,88 @@ describe("POST /contacts/{id}/brief", () => {
 	});
 });
 
-describe("a delegated request to record a fact or write a brief", () => {
+describe("POST /contacts/{id}/job-change", () => {
+	const moveEmployer = async () => {
+		for (const employer of ["Acme", "Globex"]) {
+			await facts.record({
+				id: ids.blank,
+				field: "employer",
+				value: employer,
+				evidence: seen("linkedin.employer-and-name"),
+				method: "rest.test",
+			});
+		}
+	};
+
+	it("raises nothing without an employer change on the facts", async () => {
+		expect(await facts.jobChange({ id: ids.blank }, userId)).toEqual({
+			raised: false,
+			reason: "No employer change on the facts for this contact.",
+		});
+		expect(await db.activity.count({ where: { contactId: ids.blank } })).toBe(
+			0,
+		);
+	});
+
+	it("notes the change on the timeline as the calling person", async () => {
+		await moveEmployer();
+		const result = await facts.jobChange({ id: ids.blank }, userId);
+		expect(result).toMatchObject({
+			raised: true,
+			from: "Acme",
+			to: "Globex",
+			moved: false,
+		});
+		const note = await db.activity.findFirstOrThrow({
+			where: { contactId: ids.blank },
+		});
+		expect(note).toMatchObject({
+			type: "NOTE",
+			subject: "Blank has moved to Globex",
+			createdById: userId,
+			meta: { source: "job-change", from: "Acme", to: "Globex" },
+		});
+		const contact = await db.contact.findUniqueOrThrow({
+			where: { id: ids.blank },
+		});
+		expect(contact.lastActivityAt).not.toBeNull();
+	});
+
+	it("moves the contact to a company only when asked", async () => {
+		await moveEmployer();
+		const company = await db.company.create({
+			data: { name: "Globex", domain },
+			select: { id: true },
+		});
+		const result = await facts.jobChange(
+			{ id: ids.blank, moveToCompanyId: company.id },
+			userId,
+		);
+		expect(result).toMatchObject({ raised: true, moved: true });
+		const contact = await db.contact.findUniqueOrThrow({
+			where: { id: ids.blank },
+		});
+		expect(contact.companyId).toBe(company.id);
+	});
+
+	it("answers 404 for an unknown contact or company, changing nothing", async () => {
+		await moveEmployer();
+		expect(
+			facts.jobChange({ id: "no-such-contact" }, userId),
+		).rejects.toBeInstanceOf(NotFoundException);
+		expect(
+			facts.jobChange(
+				{ id: ids.blank, moveToCompanyId: "no-such-company" },
+				userId,
+			),
+		).rejects.toBeInstanceOf(NotFoundException);
+		expect(await db.activity.count({ where: { contactId: ids.blank } })).toBe(
+			0,
+		);
+	});
+});
+
+describe("a delegated request to a contact's facts, brief or job change", () => {
 	const decisions = (allow: (p: string) => boolean): InferopsCrmDecisions =>
 		Object.fromEntries(
 			inferopsCrmPermissions.map((p) => [p, allow(p)]),
@@ -226,7 +316,11 @@ describe("a delegated request to record a fact or write a brief", () => {
 		},
 		role,
 		permissions: decisions(allow),
-		routes: new Set(["POST /contacts/{id}/facts", "POST /contacts/{id}/brief"]),
+		routes: new Set([
+			"POST /contacts/{id}/facts",
+			"POST /contacts/{id}/brief",
+			"POST /contacts/{id}/job-change",
+		]),
 		connectionId: "8a7b6c5d-4e3f-4a1b-9c8d-7e6f5a4b3c2d",
 		scopeVersion: 1,
 	});
@@ -257,6 +351,7 @@ describe("a delegated request to record a fact or write a brief", () => {
 	for (const [path, route] of [
 		["contacts.recordFact", "/contacts/{id}/facts"],
 		["contacts.writeBrief", "/contacts/{id}/brief"],
+		["contacts.jobChange", "/contacts/{id}/job-change"],
 	] as const) {
 		it(`answers 403 to ${route} without crm-contact:update`, async () => {
 			expect(await refusal(path, route, delegation("admin", reads))).toBe(

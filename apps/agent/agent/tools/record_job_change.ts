@@ -1,5 +1,6 @@
 import { db } from "@crm/db";
 import { lastEmployerChange } from "@crm/facts/facts";
+import { jobChangeNote } from "@crm/facts/job-change";
 import { defineTool } from "eve/tools";
 import { z } from "zod";
 import { sensitiveWrite } from "../lib/approval";
@@ -49,21 +50,8 @@ export default defineTool({
 			.filter(Boolean)
 			.join(" ");
 
-		await writeTimelineNote(
-			contactId,
-			`${name} has moved to ${change.to}`,
-			[
-				`${name} appears to have left ${change.from} for ${change.to}.`,
-				change.sourceUrl ?? "",
-				"",
-				"Worth a conversation either way: a champion in a new seat is the",
-				"warmest introduction there is, and their replacement at the old",
-				"account is a relationship nobody owns yet.",
-			]
-				.filter(Boolean)
-				.join("\n"),
-			{ source: "job-change", from: change.from, to: change.to },
-		);
+		const note = jobChangeNote(name, change);
+		await writeTimelineNote(contactId, note.subject, note.body, note.meta);
 
 		if (moveToCompanyId) {
 			await db.contact.update({

@@ -127,6 +127,26 @@ export const contactBriefInput = z.object({
 
 export type ContactBriefInput = z.infer<typeof contactBriefInput>;
 
+export const contactJobChangeInput = z.object({
+	id: z.string(),
+	moveToCompanyId: z.string().optional(),
+});
+
+export type ContactJobChangeInput = z.infer<typeof contactJobChangeInput>;
+
+export const jobChangeOutput = z.discriminatedUnion("raised", [
+	z.object({ raised: z.literal(false), reason: z.string() }),
+	z.object({
+		raised: z.literal(true),
+		from: z.string(),
+		to: z.string(),
+		noteId: z.string(),
+		moved: z.boolean(),
+	}),
+]);
+
+export type JobChangeResult = z.infer<typeof jobChangeOutput>;
+
 export const writeBriefOutput = z.object({
 	written: z.boolean(),
 	score: z.number(),
