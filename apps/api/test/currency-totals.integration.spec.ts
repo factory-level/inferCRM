@@ -248,6 +248,7 @@ describe("the deals list", () => {
 			dir: "desc",
 			status: "open",
 			owner: [userId],
+			company: [],
 			stage: [],
 			closing: [],
 			fields: {},

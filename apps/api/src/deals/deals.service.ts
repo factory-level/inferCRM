@@ -881,6 +881,10 @@ export class DealsService {
 			and.push({ stageId: { in: input.stage } });
 		}
 
+		if (input.company.length > 0) {
+			and.push({ companyId: { in: input.company } });
+		}
+
 		if (input.closing.length > 0) {
 			and.push({
 				OR: input.closing.map((window) =>

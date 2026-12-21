@@ -232,6 +232,7 @@ export const companyDetailOutput = z.object({
 	createdAt: z.string(),
 	archivedAt: z.string().nullable(),
 	enrichedAt: z.string().nullable(),
+	lastActivityAt: z.string().nullable(),
 	primaryContactId: z.string().nullable(),
 	primaryContact: companyDetailPrimaryContactOutput.nullable(),
 	reportingCurrency: z.string(),

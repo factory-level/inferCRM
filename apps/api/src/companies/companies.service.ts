@@ -200,6 +200,7 @@ export class CompaniesService {
 				source: true,
 				createdAt: true,
 				archivedAt: true,
+				lastActivityAt: true,
 				owner: { select: OWNER_SELECT },
 				primaryContact: {
 					select: {
@@ -278,6 +279,7 @@ export class CompaniesService {
 			enrichedAt,
 			createdAt,
 			archivedAt,
+			lastActivityAt,
 			...rest
 		} = company;
 
@@ -289,6 +291,7 @@ export class CompaniesService {
 			createdAt: createdAt.toISOString(),
 			archivedAt: archivedAt?.toISOString() ?? null,
 			enrichedAt: enrichedAt?.toISOString() ?? null,
+			lastActivityAt: lastActivityAt?.toISOString() ?? null,
 			primaryContactId: primaryContact?.id ?? null,
 			primaryContact,
 			reportingCurrency,
