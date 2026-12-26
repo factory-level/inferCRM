@@ -1,5 +1,66 @@
 # Changelog
 
+## [1.17.0](https://github.com/factory-level/inferCRM/compare/v1.16.0...v1.17.0) (2026-12-26)
+
+
+### Features
+
+* **agent:** bind the agents to the InferEval capture package (FAC-451) ([76361c0](https://github.com/factory-level/inferCRM/commit/76361c0cb78689ebe50a433c632e9ddffcd2c46e))
+* **agent:** capture agent runs through @inferlab/infereval-capture (FAC-451) ([66a67b0](https://github.com/factory-level/inferCRM/commit/66a67b03666eb182243937fce1f2328e091e39a6))
+* **agent:** record AgentAction outcomes through the canonical action methods (FAC-451) ([3aeaca1](https://github.com/factory-level/inferCRM/commit/3aeaca1236e6ef7ad387ca3b330abea8e0882414))
+* **agent:** record model usage, answering model and price on every model call (FAC-451) ([220c2fb](https://github.com/factory-level/inferCRM/commit/220c2fbea582bec77d9bd79a3af54cab66b805fe))
+* **agent:** turn the CRM agent off unless CRM_AGENT_ENABLED=1 ([#37](https://github.com/factory-level/inferCRM/issues/37)) ([5d5194a](https://github.com/factory-level/inferCRM/commit/5d5194a441538622f91082b52d5ba11bd44f9aca))
+* **agent:** use host AI subscriptions in local suite CRM ([#23](https://github.com/factory-level/inferCRM/issues/23)) ([cdc5964](https://github.com/factory-level/inferCRM/commit/cdc5964eceb522355f6314449644876195eefe00))
+* **api:** accept InferOps delegations as bearer tokens on the REST bridge (ADR 0052 D3) ([#38](https://github.com/factory-level/inferCRM/issues/38)) ([9cae405](https://github.com/factory-level/inferCRM/commit/9cae405d740e4be158ec1d2c6739a3c7e5347e93))
+* **api:** filter the deal list by company, and give a company's detail its last activity ([#39](https://github.com/factory-level/inferCRM/issues/39)) ([76f4994](https://github.com/factory-level/inferCRM/commit/76f49945bf109acfaa90a230d5d1c3cfa9cad6d4))
+* **api:** give records a revision, and refuse a stale update with 412 ([#42](https://github.com/factory-level/inferCRM/issues/42)) ([19207c5](https://github.com/factory-level/inferCRM/commit/19207c51eacaf628cf724faaf8d516bd87ee14df))
+* **api:** honour Idempotency-Key on delegated REST writes ([#41](https://github.com/factory-level/inferCRM/issues/41)) ([f14280e](https://github.com/factory-level/inferCRM/commit/f14280e0abdd19bebc6594e5a1bf97884b423665))
+* **app:** adopt Neo design system and EvilCharts ([#262](https://github.com/factory-level/inferCRM/issues/262)) ([ee56599](https://github.com/factory-level/inferCRM/commit/ee56599a09f2425e82e185da8d49bf1d8ab7386d))
+* **app:** clarify the CRM landing page, sign-in and workspace navigation ([#24](https://github.com/factory-level/inferCRM/issues/24)) ([c8f94a2](https://github.com/factory-level/inferCRM/commit/c8f94a2ef3c0fb31c995bd3d14e5651687e6c743))
+* **app:** keep company and project context across CRM workspaces ([#46](https://github.com/factory-level/inferCRM/issues/46)) ([4bdbe8d](https://github.com/factory-level/inferCRM/commit/4bdbe8d31c7a8ca414a6b62e51cabf81fa098552))
+* **companies:** create takes a description, city and source ([#18](https://github.com/factory-level/inferCRM/issues/18)) ([45881a1](https://github.com/factory-level/inferCRM/commit/45881a191a2a1a811651a2dd090bf399619fd323))
+* csv company import ([#253](https://github.com/factory-level/inferCRM/issues/253)) ([81afb5f](https://github.com/factory-level/inferCRM/commit/81afb5fe7f6ef8c43a1d0c70284e14bdae88b395))
+* customer contacts with per-instance groups (FAC-425) ([#15](https://github.com/factory-level/inferCRM/issues/15)) ([8e2c0e6](https://github.com/factory-level/inferCRM/commit/8e2c0e6bfdd2d3bdc430b589734aeab370a4f0f9))
+* **deals:** search deals by created range ([#17](https://github.com/factory-level/inferCRM/issues/17)) ([5731045](https://github.com/factory-level/inferCRM/commit/57310453d31dd058613ce57eb7cf746a93b6fb0f))
+* external links from InferOps work to CRM records ([#13](https://github.com/factory-level/inferCRM/issues/13)) ([923fbb5](https://github.com/factory-level/inferCRM/commit/923fbb50863696dd915c49c18300391c9a54b9ad))
+* **facts:** move the facts, evidence and name rules into @crm/facts ([#44](https://github.com/factory-level/inferCRM/issues/44)) ([8cc054c](https://github.com/factory-level/inferCRM/commit/8cc054c829556be242653d25a1484d49b8092e9e))
+* **facts:** move the facts, evidence and name rules into @crm/facts ([#45](https://github.com/factory-level/inferCRM/issues/45)) ([0b9d6ab](https://github.com/factory-level/inferCRM/commit/0b9d6ab225cf1261b040eeeb7b0bf087e149a470))
+* five product suite ([#11](https://github.com/factory-level/inferCRM/issues/11)) ([d595365](https://github.com/factory-level/inferCRM/commit/d5953651597a6b0e1b7ebf6b431d00a906e35971))
+* **inferops:** show and switch the active Space from the CRM (FAC-439) ([#21](https://github.com/factory-level/inferCRM/issues/21)) ([042e928](https://github.com/factory-level/inferCRM/commit/042e9281c939b414d5aecd080d625012004497fd))
+* rebuild tasks page ([#257](https://github.com/factory-level/inferCRM/issues/257)) ([711c909](https://github.com/factory-level/inferCRM/commit/711c909cf016e738c5b2e9418310485ad67bee47))
+* **release:** build and publish the CRM image from inferCRM (FAC-470) ([#25](https://github.com/factory-level/inferCRM/issues/25)) ([9d987cd](https://github.com/factory-level/inferCRM/commit/9d987cd123585cc2467f8e89b354bb6d9a98a7a8))
+* **work:** add a Refine Core app on a mock InferOps API, and a local dev mode ([#1](https://github.com/factory-level/inferCRM/issues/1)) ([e3e1f86](https://github.com/factory-level/inferCRM/commit/e3e1f867b96626f2c35e024f8e1515640d298ec6))
+
+
+### Fixes
+
+* **api:** add one-click local session login ([#249](https://github.com/factory-level/inferCRM/issues/249)) ([5699b1c](https://github.com/factory-level/inferCRM/commit/5699b1c80baed0d9440fe0563c94fcf4604a4d2a))
+* **app:** an empty detail field says so instead of showing its input hint (FAC-437) ([#20](https://github.com/factory-level/inferCRM/issues/20)) ([9a10df3](https://github.com/factory-level/inferCRM/commit/9a10df35f11da1c3033e145c1df7013003644523))
+* **app:** declare the @carbon/icons-react dependency ([#26](https://github.com/factory-level/inferCRM/issues/26)) ([71462e0](https://github.com/factory-level/inferCRM/commit/71462e0aa98a663f196e0740ed63b3a88cbf4a0b))
+* **app:** inherit build environment variables ([#251](https://github.com/factory-level/inferCRM/issues/251)) ([0f0b928](https://github.com/factory-level/inferCRM/commit/0f0b92842b94a7d8a7a18649621da96f42de480a))
+* **auth:** admit pipeline stages and the enrichment queue for InferOps sessions (FAC-436) ([#19](https://github.com/factory-level/inferCRM/issues/19)) ([ad9fd48](https://github.com/factory-level/inferCRM/commit/ad9fd4887b456fb25471b618adb66394c23019e1))
+* **auth:** separate Google chooser hints from access ([#252](https://github.com/factory-level/inferCRM/issues/252)) ([2bd8282](https://github.com/factory-level/inferCRM/commit/2bd82826019d3b534c9454a2a993875404c600c0))
+* **deps:** bump dompurify, fast-xml-parser and ws past their advisories ([#12](https://github.com/factory-level/inferCRM/issues/12)) ([dcb54be](https://github.com/factory-level/inferCRM/commit/dcb54bea368f875fe539122f7d8cdfb671cda843))
+* **deps:** pin cross-spawn 7.1.1 past GHSA-w3gc-668g-rf8f ([#14](https://github.com/factory-level/inferCRM/issues/14)) ([7ba3a85](https://github.com/factory-level/inferCRM/commit/7ba3a859c633ae97e9afacc35a9b52bad63b1e4b))
+* **deps:** resolve vite peers to the patched vite-plus core (GHSA-p4f5-76q4-ffq7) ([#33](https://github.com/factory-level/inferCRM/issues/33)) ([a7942c5](https://github.com/factory-level/inferCRM/commit/a7942c5ae1c08c1449ee7e6c5e133bc2312ad685))
+* **deps:** take the patched semver 7.8.6 and 6.3.2 (GHSA-rfgr-cjwv-66j6) ([#29](https://github.com/factory-level/inferCRM/issues/29)) ([3d52fc5](https://github.com/factory-level/inferCRM/commit/3d52fc50235b5ea1699c6457022f45790b445530))
+* **enrichment:** the queue lists and counts only enrichment tasks (FAC-436) ([#22](https://github.com/factory-level/inferCRM/issues/22)) ([c144320](https://github.com/factory-level/inferCRM/commit/c144320dccc40d5ce0559a5295a71c2c0f8dd8fa))
+* preserve durable builder input requests ([#255](https://github.com/factory-level/inferCRM/issues/255)) ([84812f9](https://github.com/factory-level/inferCRM/commit/84812f96e4f4618d337871c051411da8e24d1df8))
+* **ui:** complete token field states ([#256](https://github.com/factory-level/inferCRM/issues/256)) ([50f53bc](https://github.com/factory-level/inferCRM/commit/50f53bcb74b883ac38ef3eeda0362bd0495f4026))
+* update vulnerable dependencies ([#250](https://github.com/factory-level/inferCRM/issues/250)) ([70914bf](https://github.com/factory-level/inferCRM/commit/70914bfe5322a449a3f14bcd0015a3247b7c478a))
+
+
+### Refactors
+
+* **facts:** move the facts, evidence and name rules into @crm/facts ([#43](https://github.com/factory-level/inferCRM/issues/43)) ([061ff94](https://github.com/factory-level/inferCRM/commit/061ff948b823bf240467bee70d07b8aaf985912b))
+
+
+### Documentation
+
+* **agent:** bind the agents to the InferEval capture package (FAC-451) ([8ef5650](https://github.com/factory-level/inferCRM/commit/8ef5650e4c0e27cb1ee8b35a26e892f75755d8ad))
+* **agent:** record the published capture package (FAC-451) ([b1b3c9e](https://github.com/factory-level/inferCRM/commit/b1b3c9eac94a77a43842355265f0857b63784622))
+* bound agent knowledge retrieval ([#254](https://github.com/factory-level/inferCRM/issues/254)) ([9cf3997](https://github.com/factory-level/inferCRM/commit/9cf3997403b77223b1c6b9df81f2031124d3ab20))
+
 ## [1.16.0](https://github.com/trycompai/crm/compare/v1.15.3...v1.16.0) (2026-10-22)
 
 
