@@ -24,7 +24,13 @@ const TRPCProvider: FC<{
 
 export const useTRPC: () => TRPCOptionsProxy<AppRouter> = useTRPCContext;
 
-export function TRPCReactProvider({ children }: { children: ReactNode }) {
+export function TRPCReactProvider({
+	children,
+	showDevtools,
+}: {
+	children: ReactNode;
+	showDevtools: boolean;
+}) {
 	const queryClient = getQueryClient();
 	const [trpcClient] = useState(() =>
 		createTRPCClient<AppRouter>({
@@ -36,7 +42,7 @@ export function TRPCReactProvider({ children }: { children: ReactNode }) {
 		<QueryClientProvider client={queryClient}>
 			<TRPCProvider trpcClient={trpcClient} queryClient={queryClient}>
 				{children}
-				{process.env.NODE_ENV === "development" ? (
+				{process.env.NODE_ENV === "development" && showDevtools ? (
 					<ReactQueryDevtools initialIsOpen={false} />
 				) : null}
 			</TRPCProvider>

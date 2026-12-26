@@ -6,6 +6,7 @@ import {
 	inferopsCrmPermissions,
 } from "@crm/auth/inferops-permissions";
 import { canUseInferopsProcedure } from "@crm/auth/inferops-procedures";
+import { hasWorkspaceSection } from "../lib/workspace-sections";
 import { type QueryCalls, queriesReachedFrom } from "./trpc-queries";
 
 const ENTRIES = [
@@ -177,4 +178,29 @@ test("local subscription conversations keep production exclusions and the centra
 			true,
 		),
 	).toBe(false);
+});
+
+test("integrated navigation follows the CRM grants even for owners", () => {
+	const permissions = Object.fromEntries(
+		inferopsCrmPermissions.map((permission) => [permission, true]),
+	) as InferopsCrmDecisions;
+	for (const [route, procedure] of [
+		["/tasks", "activities.tasks"],
+		["/settings/tracking", "tracking.settings"],
+		["/settings/api-keys", "apiKeys.list"],
+		["/settings/sso", "sso.settings"],
+		["/companies/import", "companies.import"],
+		["/", "dashboard.summary"],
+		["/companies", "companies.list"],
+		["/contacts", "contacts.list"],
+		["/deals", "deals.list"],
+		["/settings/members", "workspace.members"],
+		["/settings/currencies", "currency.settings"],
+	] as const) {
+		const kind = procedure === "companies.import" ? "mutation" : "query";
+		expect(hasWorkspaceSection(false, route)).toBe(true);
+		expect(hasWorkspaceSection(true, route)).toBe(
+			canUseInferopsProcedure("owner", procedure, kind, permissions),
+		);
+	}
 });

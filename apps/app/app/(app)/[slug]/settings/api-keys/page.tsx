@@ -1,3 +1,4 @@
+import { env } from "@crm/auth/env";
 import {
 	PageShell,
 	PageShellActions,
@@ -10,6 +11,7 @@ import {
 } from "@crm/ui/components/page-shell";
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { WorkspaceUnavailable } from "@/components/workspace-unavailable";
 import { requireSession } from "@/lib/session";
 import { HydrateClient } from "@/lib/trpc/hydrate";
 import { getServerQueryClient, getServerTrpc } from "@/lib/trpc/server";
@@ -24,6 +26,7 @@ export const metadata: Metadata = {
 export default function ApiKeysSettingsPage({
 	searchParams,
 }: PageProps<"/[slug]/settings/api-keys">) {
+	if (env.inferops) return <WorkspaceUnavailable title="API keys" />;
 	return (
 		<PageShell width="narrow" className="min-h-0">
 			<PageShellHeader>

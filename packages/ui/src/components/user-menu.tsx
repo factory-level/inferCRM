@@ -109,7 +109,7 @@ function UserMenu({
 		<DropdownMenu>
 			<DropdownMenuTrigger
 				aria-label={menuLabel}
-				className="flex shrink-0 rounded-full outline-none focus-visible:shadow-focus"
+				className="flex shrink-0 items-center justify-center rounded-full outline-none focus-visible:shadow-focus max-sm:size-10"
 			>
 				<UserAvatar trigger user={user} />
 			</DropdownMenuTrigger>

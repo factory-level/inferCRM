@@ -39,6 +39,8 @@ import { SEARCH_PARAM } from "@/lib/search-param-keys";
 import { useTRPC } from "@/lib/trpc/client";
 import { useAgentEnabled } from "@/lib/use-agent-enabled";
 import { useWorkspaceSlug, useWorkspaceUrl } from "@/lib/use-workspace-url";
+import { useIntegratedWorkspace } from "@/lib/workspace-mode";
+import { hasWorkspaceSection } from "@/lib/workspace-sections";
 
 type RecordKind = RecentRecord["kind"];
 
@@ -216,6 +218,7 @@ export function QuickSwitcher() {
 	const slug = useWorkspaceSlug();
 	const workspaceUrl = useWorkspaceUrl();
 	const agentOn = useAgentEnabled();
+	const integrated = useIntegratedWorkspace();
 	const recents = readRecentRecords(useRecentRecordsRaw(slug));
 
 	const [open, setOpen] = useQueryState(
@@ -354,9 +357,14 @@ export function QuickSwitcher() {
 						onSelect: () => void chooseRecent(record),
 					}),
 				)),
-		...PAGES.filter((page) => agentOn || !page.agent).map(destination("Pages")),
+		...PAGES.filter(
+			(page) =>
+				(agentOn || !page.agent) && hasWorkspaceSection(integrated, page.href),
+		).map(destination("Pages")),
 		...CREATE.map(destination("Create")),
-		...SETTINGS.map(destination("Settings", ["Settings", "Workspace"])),
+		...SETTINGS.filter((page) =>
+			hasWorkspaceSection(integrated, page.href),
+		).map(destination("Settings", ["Settings", "Workspace"])),
 	];
 
 	return (

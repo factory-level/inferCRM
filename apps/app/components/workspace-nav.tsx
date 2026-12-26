@@ -29,7 +29,10 @@ import { AgentChatNav } from "@/components/agent-builder/agent-builder-sidebar";
 import { usePrefetchSection } from "@/components/crm/section-prefetch";
 import { useTRPC } from "@/lib/trpc/client";
 import { useAgentEnabled } from "@/lib/use-agent-enabled";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useWorkspaceUrl } from "@/lib/use-workspace-url";
+import { useIntegratedWorkspace } from "@/lib/workspace-mode";
+import { hasWorkspaceSection } from "@/lib/workspace-sections";
 
 type NavItem = {
 	title: string;
@@ -158,6 +161,8 @@ export function WorkspaceNav({
 	const workspaceUrl = useWorkspaceUrl();
 	const prefetchSection = usePrefetchSection();
 	const agentOn = useAgentEnabled();
+	const integrated = useIntegratedWorkspace();
+	const hydrated = useHydrated();
 
 	const resolve = (item: NavItem): NavItem => ({
 		...item,
@@ -178,7 +183,9 @@ export function WorkspaceNav({
 					back={<Link href={workspaceUrl()} transitionTypes={["nav-back"]} />}
 				>
 					<AppSidebarGroup>
-						{SETTINGS_PAGES.map((page) => {
+						{SETTINGS_PAGES.filter((page) =>
+							hasWorkspaceSection(integrated, page.href),
+						).map((page) => {
 							const href = workspaceUrl(page.href);
 							const active =
 								page.href === SETTINGS.href
@@ -188,7 +195,7 @@ export function WorkspaceNav({
 								<AppSidebarItem
 									key={page.href}
 									label={page.title}
-									active={active}
+									active={hydrated && active}
 									inset
 								>
 									<Link
@@ -205,7 +212,10 @@ export function WorkspaceNav({
 		);
 	}
 
-	const primary = PRIMARY.filter((item) => agentOn || !item.agent);
+	const primary = PRIMARY.filter(
+		(item) =>
+			(agentOn || !item.agent) && hasWorkspaceSection(integrated, item.href),
+	);
 	const items = primary.map(resolve);
 	const chat = items.find((item) => item.href === workspaceUrl("/chat"));
 
@@ -225,7 +235,7 @@ export function WorkspaceNav({
 			key={item.href}
 			icon={item.icon}
 			label={item.title}
-			active={isActive(item, pathname)}
+			active={hydrated && isActive(item, pathname)}
 		>
 			<Link
 				href={item.href}

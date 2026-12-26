@@ -54,7 +54,7 @@ function RecordQueue({
 	const inQueue = index >= 0 && index < total;
 
 	return (
-		<div data-slot="record-queue" className="flex shrink-0 items-center gap-0.5">
+		<div data-slot="record-queue" className="flex min-w-0 items-center gap-0.5">
 			<Button
 				aria-label={`Previous ${label.toLowerCase()}`}
 				disabled={!inQueue || index === 0}
@@ -73,7 +73,7 @@ function RecordQueue({
 			>
 				<ChevronDownIcon />
 			</Button>
-			<output className="pl-2 text-muted-foreground text-sm tabular-nums">
+			<output className="truncate pl-2 text-muted-foreground text-sm tabular-nums @max-2xs/record-sheet:sr-only">
 				{inQueue ? `${label} ${index + 1} of ${total}` : label}
 			</output>
 		</div>
@@ -101,11 +101,15 @@ export function RecordSheetBar({
 					<Button
 						variant="ghost"
 						size="sm"
-						className="-ml-2 min-w-0"
+						aria-label={back.label}
+						className="-ml-2 min-w-0 shrink"
 						onClick={back.onBack}
 					>
 						<ArrowLeftIcon data-icon="inline-start" />
-						<span className="truncate">{back.label}</span>
+						<span className="sm:hidden @max-2xs/record-sheet:sr-only">
+							Back
+						</span>
+						<span className="truncate max-sm:hidden">{back.label}</span>
 					</Button>
 				) : null}
 				{navigation && navigation.total > 0 ? (
@@ -146,10 +150,10 @@ export function RecordSheetHeader({
 		<header
 			data-slot="record-sheet-header"
 			aria-busy={loading || undefined}
-			className="shrink-0 border-b px-4 py-3 md:px-6"
+			className="@container/record shrink-0 border-b px-4 py-3 md:px-6"
 		>
-			<div className="flex min-h-8 items-start justify-between gap-3">
-				<div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pt-0.5">
+			<div className="flex min-h-8 flex-wrap items-start justify-between gap-x-3 gap-y-2">
+				<div className="flex min-w-0 flex-[1_1_12rem] flex-wrap items-center gap-x-3 gap-y-1 pt-0.5">
 					<div className="flex min-w-0 items-start gap-2.5">
 						{media && !loading ? (
 							<span className="flex h-7 shrink-0 items-center">{media}</span>
@@ -176,7 +180,9 @@ export function RecordSheetHeader({
 					) : null}
 				</div>
 				{actions && !loading ? (
-					<div className="flex shrink-0 items-center gap-1">{actions}</div>
+					<div className="ml-auto flex shrink-0 items-center gap-1 @max-md/record:has-[>:nth-child(2)]:w-full @max-md/record:justify-between">
+						{actions}
+					</div>
 				) : null}
 			</div>
 		</header>
@@ -191,6 +197,23 @@ export type RecordSheetTab = {
 	fills?: boolean;
 	keepMounted?: boolean;
 };
+
+function keepActiveTabVisible(trigger: HTMLButtonElement | null) {
+	const strip = trigger?.closest('[data-slot="tabs-list"]')?.parentElement;
+	if (!trigger || !strip) return;
+	const reveal = () => {
+		const area = strip.getBoundingClientRect();
+		const tab = trigger.getBoundingClientRect();
+		if (tab.left < area.left) strip.scrollLeft += tab.left - area.left;
+		else if (tab.right > area.right) strip.scrollLeft += tab.right - area.right;
+	};
+	reveal();
+	if (typeof ResizeObserver === "undefined") return;
+	const observer = new ResizeObserver(reveal);
+	observer.observe(strip);
+	observer.observe(trigger);
+	return () => observer.disconnect();
+}
 
 export function RecordSheetBody({
 	tabs,
@@ -215,23 +238,34 @@ export function RecordSheetBody({
 			data-slot="record-sheet-body"
 			data-fills={fills || undefined}
 			className={cn(
-				"flex min-h-0 flex-1 flex-col items-stretch gap-6 overflow-x-hidden px-4 md:flex-row md:overflow-hidden md:px-6 md:pt-5",
-				fills ? "max-md:overflow-hidden" : "overflow-y-auto pb-6 md:pb-0",
+				"flex min-h-72 flex-1 flex-col items-stretch gap-6 overflow-x-hidden px-4 @2xl/record-sheet:min-h-0 @2xl/record-sheet:flex-row @2xl/record-sheet:overflow-hidden @2xl/record-sheet:px-6 @2xl/record-sheet:pt-5",
+				fills
+					? "@max-2xl/record-sheet:overflow-hidden"
+					: "overflow-y-auto pb-6 @2xl/record-sheet:pb-0",
 			)}
 		>
 			<Tabs
 				value={active?.value ?? value}
 				onValueChange={onValueChange}
 				className={cn(
-					"flex w-full min-w-0 flex-col gap-4.5 pt-4 md:min-h-0 md:flex-1 md:self-stretch md:pt-0",
+					"flex w-full min-w-0 flex-col gap-4.5 pt-4 @2xl/record-sheet:min-h-0 @2xl/record-sheet:flex-1 @2xl/record-sheet:self-stretch @2xl/record-sheet:pt-0",
 					fills && "min-h-0 flex-1",
 				)}
 			>
 				{tabs.length > 1 ? (
 					<div className="no-scrollbar w-full min-w-0 shrink-0 overflow-x-auto">
-						<TabsList variant="line" className="max-md:gap-3">
+						<TabsList variant="line" className="flex-wrap gap-x-4 gap-y-0 group-data-horizontal/tabs:h-auto @max-md/record-sheet:has-[>:nth-child(4)]:grid @max-md/record-sheet:grid-cols-2 @max-md/record-sheet:gap-x-2">
 							{tabs.map((tab) => (
-								<TabsTrigger key={tab.value} value={tab.value}>
+								<TabsTrigger
+                  className="min-h-11 data-active:text-accent-foreground after:bg-accent-foreground @max-md/record-sheet:whitespace-normal"
+									key={tab.value}
+									value={tab.value}
+									ref={
+										tab.value === active?.value
+											? keepActiveTabVisible
+											: undefined
+									}
+								>
 									{tab.label}
 									{tab.count ? (
 										<span className="text-muted-foreground tabular-nums">
@@ -254,8 +288,8 @@ export function RecordSheetBody({
 						className={cn(
 							"min-w-0 data-[state=inactive]:hidden",
 							tab.fills
-								? "flex min-h-0 flex-1 flex-col overflow-hidden pb-4 md:pb-6"
-								: "scroll-gutter flex flex-col gap-4.5 *:shrink-0 md:min-h-0 md:flex-1 md:overflow-y-auto md:overflow-x-hidden md:pt-1 md:pb-6",
+								? "flex min-h-0 flex-1 flex-col overflow-hidden pb-4 @2xl/record-sheet:pb-6 [@media(max-height:30rem)]:overflow-y-auto"
+								: "scroll-gutter flex flex-col gap-4.5 *:shrink-0 @2xl/record-sheet:min-h-0 @2xl/record-sheet:flex-1 @2xl/record-sheet:overflow-y-auto @2xl/record-sheet:overflow-x-hidden @2xl/record-sheet:pt-1 @2xl/record-sheet:pb-6",
 						)}
 					>
 						{tab.content}
@@ -264,7 +298,9 @@ export function RecordSheetBody({
 			</Tabs>
 
 			{rail ? (
-				<RecordRail className={cn(!first && "max-md:hidden")}>{rail}</RecordRail>
+				<RecordRail className={cn(!first && "@max-2xl/record-sheet:hidden")}>
+					{rail}
+				</RecordRail>
 			) : null}
 		</div>
 	);
@@ -309,9 +345,9 @@ export function RecordSheetLoading({ tabs }: { tabs: number }) {
 		<div
 			aria-busy
 			data-slot="record-sheet-body"
-			className="flex min-h-0 flex-1 flex-col items-stretch gap-6 overflow-hidden px-4 md:flex-row md:px-6 md:pt-5"
+			className="flex min-h-0 flex-1 flex-col items-stretch gap-6 overflow-hidden px-4 @2xl/record-sheet:flex-row @2xl/record-sheet:px-6 @2xl/record-sheet:pt-5"
 		>
-			<div className="flex w-full min-w-0 flex-col gap-4.5 pt-4 md:flex-1 md:pt-0">
+			<div className="flex w-full min-w-0 flex-col gap-4.5 pt-4 @2xl/record-sheet:flex-1 @2xl/record-sheet:pt-0">
 				{tabs > 1 ? (
 					<Tabs
 						aria-hidden
@@ -319,7 +355,7 @@ export function RecordSheetLoading({ tabs }: { tabs: number }) {
 						value={triggers[0]}
 						className="w-full min-w-0 shrink-0 overflow-hidden"
 					>
-						<TabsList variant="line" className="max-md:gap-3">
+						<TabsList variant="line" className="flex-wrap gap-x-4 gap-y-0 group-data-horizontal/tabs:h-auto @max-md/record-sheet:has-[>:nth-child(4)]:grid @max-md/record-sheet:grid-cols-2 @max-md/record-sheet:gap-x-2">
 							{triggers.map((trigger) => (
 								<TabsTrigger key={trigger} value={trigger}>
 									<Skeleton className="h-4 w-14" />
@@ -349,7 +385,7 @@ export function RecordRail({
 		<div
 			data-slot="record-rail"
 			className={cn(
-				"scroll-gutter flex w-full min-w-0 max-w-full flex-col gap-4.5 *:shrink-0 max-md:border-t max-md:pt-4.5 md:h-full md:w-83 md:shrink-0 md:self-stretch md:overflow-y-auto md:overflow-x-hidden md:pb-6",
+				"scroll-gutter flex w-full min-w-0 max-w-full flex-col gap-4.5 *:shrink-0 @max-2xl/record-sheet:border-t @max-2xl/record-sheet:pt-4.5 @2xl/record-sheet:h-full @2xl/record-sheet:w-83 @2xl/record-sheet:shrink-0 @2xl/record-sheet:self-stretch @2xl/record-sheet:overflow-y-auto @2xl/record-sheet:overflow-x-hidden @2xl/record-sheet:pb-6",
 				className,
 			)}
 		>
@@ -438,5 +474,7 @@ export function RecordFact({
 }
 
 export function RecordEmpty({ children }: { children: ReactNode }) {
-	return <p className="text-pretty text-muted-foreground text-sm">{children}</p>;
+	return (
+		<p className="text-pretty text-muted-foreground text-sm">{children}</p>
+	);
 }

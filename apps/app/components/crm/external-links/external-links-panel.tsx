@@ -18,13 +18,12 @@ import {
 } from "@crm/ui/components/alert-dialog";
 import { Button } from "@crm/ui/components/button";
 import { Icon } from "@crm/ui/components/icon";
-import { Link } from "@crm/ui/components/link";
 import { SimpleTable, SimpleTableRow } from "@crm/ui/components/simple-table";
 import { Spinner } from "@crm/ui/components/spinner";
 import { TableCell } from "@crm/ui/components/table";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { FolderKanbanIcon, Trash2Icon } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { DetailSheetEmpty } from "@/components/detail-sheet";
 import { LocalDay } from "@/components/local-date-time";
@@ -43,11 +42,25 @@ const SUBJECT_LABEL = {
 } satisfies Record<ExternalLink["subjectKind"], string>;
 
 const COLUMNS = [
-	{ id: "item", header: "Item", width: "w-[46%]", className: "pl-0" },
-	{ id: "kind", header: "Kind", width: "w-[18%]" },
-	{ id: "linked", header: "Linked", width: "w-[18%]" },
-	{ id: "open", header: "Open", width: "w-[12%]" },
-	{ id: "remove", srLabel: "Remove", width: "w-10" },
+	{ id: "item", header: "Item", className: "pl-0" },
+	{
+		id: "kind",
+		header: "Kind",
+		width: "w-28",
+		className: "@max-xl/simple-table:hidden",
+	},
+	{
+		id: "linked",
+		header: "Linked",
+		width: "w-36",
+		className: "@max-xl/simple-table:hidden",
+	},
+	{
+		id: "actions",
+		srLabel: "Actions",
+		width: "w-32",
+		className: "px-0 @max-2xs/simple-table:w-auto",
+	},
 ];
 
 export function ExternalLinksPanel({
@@ -57,6 +70,7 @@ export function ExternalLinksPanel({
 }) {
 	const trpc = useTRPC();
 	const [removing, setRemoving] = useState<ExternalLink | null>(null);
+	const trigger = useRef<HTMLButtonElement | null>(null);
 
 	const query = useQuery(
 		trpc.externalLinks.list.queryOptions({
@@ -132,18 +146,35 @@ export function ExternalLinksPanel({
 
 	return (
 		<>
-			<SimpleTable variant="panel" columns={COLUMNS}>
+			<SimpleTable
+				variant="panel"
+				columns={COLUMNS}
+				headerClassName="@max-2xs/simple-table:sr-only"
+			>
 				{links.map((link) => (
 					<ExternalLinkRow
 						key={link.referenceId}
 						link={link}
-						onRemove={() => setRemoving(link)}
+						onRemove={(button) => {
+							trigger.current = button;
+							setRemoving(link);
+						}}
 					/>
 				))}
 			</SimpleTable>
 			{notShown}
 
-			<RemoveExternalLink link={removing} onClose={() => setRemoving(null)} />
+			<RemoveExternalLink
+				link={removing}
+				onClose={() => setRemoving(null)}
+				restoreFocus={() => {
+					if (trigger.current?.isConnected) {
+						trigger.current.focus();
+						return true;
+					}
+					return false;
+				}}
+			/>
 		</>
 	);
 }
@@ -153,34 +184,41 @@ function ExternalLinkRow({
 	onRemove,
 }: {
 	link: ExternalLink;
-	onRemove: () => void;
+	onRemove: (button: HTMLButtonElement) => void;
 }) {
+	const kind = SUBJECT_LABEL[link.subjectKind];
+	const date = <LocalDay date={link.createdAt} />;
 	return (
-		<SimpleTableRow>
-			<TableCell className="truncate py-2.5 pr-3 pl-0 font-medium">
-				{link.title}
+		<SimpleTableRow className="@max-2xs/simple-table:grid @max-2xs/simple-table:grid-cols-1">
+			<TableCell className="wrap-anywhere py-2.5 pr-3 pl-0 whitespace-normal @max-2xs/simple-table:pr-0">
+				<div className="font-medium">{link.title}</div>
+				<div className="flex flex-wrap gap-x-2 text-muted-foreground text-xs @xl/simple-table:hidden">
+					<span>{kind}</span>
+					<span>{date}</span>
+				</div>
 			</TableCell>
-			<TableCell className="truncate px-3 py-2.5 text-muted-foreground">
-				{SUBJECT_LABEL[link.subjectKind]}
+			<TableCell className="px-3 py-2.5 whitespace-normal text-muted-foreground @max-xl/simple-table:hidden">
+				{kind}
 			</TableCell>
-			<TableCell className="px-3 py-2.5 text-muted-foreground">
-				<LocalDay date={link.createdAt} />
+			<TableCell className="px-3 py-2.5 whitespace-normal text-muted-foreground @max-xl/simple-table:hidden">
+				{date}
 			</TableCell>
-			<TableCell className="truncate px-3 py-2.5">
-				<Link
-					variant="quiet"
-					href={link.href}
-					target="_blank"
-					rel="noopener noreferrer"
-				>
-					Open
-				</Link>
-			</TableCell>
-			<TableCell className="w-10 py-2.5">
-				<Button variant="ghost" size="icon-xs" onClick={onRemove}>
-					<Icon icon={Trash2Icon} />
-					<span className="sr-only">Remove link to {link.title}</span>
-				</Button>
+			<TableCell className="px-0 py-2.5 @max-2xs/simple-table:pt-0">
+				<div className="flex flex-wrap items-center justify-end gap-1 @max-2xs/simple-table:justify-start">
+					<Button asChild variant="outline">
+						<a href={link.href} target="_blank" rel="noopener noreferrer">
+							Open<span className="sr-only"> {link.title} in a new tab</span>
+						</a>
+					</Button>
+					<Button
+						variant="ghost"
+						size="icon-lg"
+						onClick={(event) => onRemove(event.currentTarget)}
+					>
+						<Icon icon={Trash2Icon} />
+						<span className="sr-only">Remove link to {link.title}</span>
+					</Button>
+				</div>
 			</TableCell>
 		</SimpleTableRow>
 	);
@@ -189,9 +227,11 @@ function ExternalLinkRow({
 function RemoveExternalLink({
 	link,
 	onClose,
+	restoreFocus,
 }: {
 	link: ExternalLink | null;
 	onClose: () => void;
+	restoreFocus: () => boolean;
 }) {
 	const trpc = useTRPC();
 	const cache = useCrmCache();
@@ -217,7 +257,11 @@ function RemoveExternalLink({
 				if (!open && !remove.isPending) onClose();
 			}}
 		>
-			<AlertDialogContent>
+			<AlertDialogContent
+				onCloseAutoFocus={(event) => {
+					if (restoreFocus()) event.preventDefault();
+				}}
+			>
 				<AlertDialogHeader>
 					<AlertDialogTitle>
 						Remove the link to {link ? link.title : "this item"}?

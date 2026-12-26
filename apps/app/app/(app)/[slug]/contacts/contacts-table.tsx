@@ -39,6 +39,7 @@ const COLUMNS: DataTableColumn<ContactRow>[] = [
 		header: "Name",
 		sortable: true,
 		hideable: false,
+		wrap: true,
 		cell: (row) => (
 			<span className="flex min-w-0 items-center gap-2">
 				<PersonAvatar
@@ -82,6 +83,7 @@ const COLUMNS: DataTableColumn<ContactRow>[] = [
 	{
 		id: "company",
 		header: "Customer",
+		wrap: true,
 		sortable: true,
 		width: "40",
 		cell: (row) => <CompanyCell company={row.company} />,
@@ -168,7 +170,7 @@ export function ContactsTable() {
 		placeholderData: (previous) => previous,
 	});
 
-	const rows = contacts.data?.rows ?? [];
+	const rows = contacts.isError ? [] : (contacts.data?.rows ?? []);
 	const selection = useTableSelection(
 		useMemo(() => rows.map((row) => row.id), [rows]),
 	);
@@ -281,7 +283,7 @@ export function ContactsTable() {
 			}
 			columns={columns}
 			rows={rows}
-			total={contacts.data?.total ?? 0}
+			total={contacts.isError ? 0 : (contacts.data?.total ?? 0)}
 			facetCounts={facetCounts}
 			facets={facets}
 			selection={{
@@ -306,6 +308,7 @@ export function ContactsTable() {
 			}
 			empty={
 				<ListEmpty
+					retry={contacts.isError ? () => void contacts.refetch() : undefined}
 					query={query}
 					noun="contacts"
 					archived={input.archived}
