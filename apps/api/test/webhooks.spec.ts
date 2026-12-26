@@ -579,6 +579,10 @@ describe("InferOps webhook from deal writes", () => {
 						.digest("hex")}`,
 				);
 				const payload = parseInferopsWebhookPayload(JSON.parse(request.body));
+				if (payload.type === "company.primary_contact_changed")
+					throw new Error(
+						"A deal change cannot emit a primary contact change.",
+					);
 				return [payload.type, payload.data.dealRevision];
 			});
 			expect(signed).toEqual([
