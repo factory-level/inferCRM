@@ -16,6 +16,7 @@ import {
 	UseMiddlewares,
 } from "nestjs-trpc";
 import type { z } from "zod";
+import { primaryCompanyScope } from "../crm/primary-read";
 import type { AuthedTrpcContext } from "../trpc/context.types";
 import { AuthMiddleware } from "../trpc/middlewares/auth.middleware";
 import { restMeta } from "../trpc/openapi";
@@ -34,6 +35,7 @@ import {
 	companyListOutput,
 	companyOptionOutput,
 	companyOptionsInput,
+	companyPrimaryRelationshipOutput,
 	companyResearchOutput,
 	companySetPrimaryContactOutput,
 	companySummaryOutput,
@@ -68,6 +70,21 @@ export class CompaniesRouter {
 	})
 	async byId(@Input("id") id: string) {
 		return this.companies.byId(id);
+	}
+
+	@Query({
+		input: companyIdInput,
+		output: companyPrimaryRelationshipOutput,
+		meta: restMeta("GET", "/companies/{id}/primary-relationship", [
+			"Companies",
+		]),
+	})
+	async primaryRelationship(
+		@Ctx() ctx: AuthedTrpcContext,
+		@Input("id") id: string,
+	) {
+		const scope = primaryCompanyScope(ctx, id);
+		return this.companies.primaryRelationship(id, scope.contactRead);
 	}
 
 	@Query({

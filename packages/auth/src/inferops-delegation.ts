@@ -1,9 +1,11 @@
 import { createHmac } from "node:crypto";
 import { db } from "@crm/db";
+import { WORKSPACE_ID } from "@crm/db/workspace";
 import {
 	INFEROPS_DELEGATION_HEADERS,
 	INFEROPS_DELEGATION_INTROSPECT_PATH,
 	type InferopsDelegationIntrospection,
+	type PrimaryReadScope,
 	parseInferopsDelegationIntrospection,
 } from "@crm/validation/inferops-delegation";
 import { env } from "./env";
@@ -39,6 +41,7 @@ export type InferopsDelegation = {
 	routes: ReadonlySet<string>;
 	connectionId: string;
 	scopeVersion: number;
+	primaryRead?: PrimaryReadScope;
 };
 
 export class InferopsDelegationError extends Error {
@@ -151,17 +154,58 @@ export async function resolveInferopsDelegation(
 		),
 	) as InferopsCrmDecisions;
 
-	const account = await db.account.findFirst({
+	const [account, duplicate] = await db.account.findMany({
+		take: answer.primaryRead ? 2 : 1,
 		where: {
 			providerId: "inferops",
 			accountId: `${inferops.issuer}|${answer.sub}`,
 		},
 		select: { user: { select: delegatedUserFields } },
 	});
-	if (!account) throw refused();
+	if (!account || duplicate) throw refused();
+	if (answer.primaryRead) {
+		const scope = answer.primaryRead;
+		const route =
+			scope.resource === "company"
+				? "GET /companies/{id}/primary-relationship"
+				: "GET /contacts/{id}/primary-relationship";
+		if (
+			scope.crmConnectionId !== pairing.connectionId ||
+			answer.reads.length !== 1 ||
+			answer.reads[0] !== route ||
+			answer.writes.length !== 0
+		)
+			throw refused();
+		const [member, binding] = await Promise.all([
+			db.member.findFirst({
+				where: {
+					organizationId: WORKSPACE_ID,
+					userId: account.user.id,
+					role: "member",
+				},
+				select: { id: true },
+			}),
+			db.primaryWebhookBinding.findUnique({
+				where: { id: 1 },
+			}),
+		]);
+		if (
+			!member ||
+			!binding?.enabled ||
+			binding.tenantId !== inferops.tenantId ||
+			binding.spaceId !== inferops.spaceId ||
+			binding.environmentId !== env.environmentId ||
+			binding.connectionId !== scope.crmConnectionId ||
+			binding.instanceId !== scope.instanceId ||
+			binding.generation !== scope.generation ||
+			Date.parse(answer.expiresAt) <= Date.now()
+		)
+			throw refused();
+	}
 
 	return {
 		user: account.user,
+		...(answer.primaryRead && { primaryRead: answer.primaryRead }),
 		role,
 		permissions,
 		routes: new Set([...answer.reads, ...answer.writes]),

@@ -4,6 +4,8 @@ import {
 	INFEROPS_WEBHOOK_HEADERS,
 	type InferopsWebhookEvent,
 	type InferopsWebhookPayload,
+	inferopsWebhookPayload,
+	PRIMARY_CONTACT_EVENT,
 	parseInferopsWebhookPayload,
 } from "@crm/validation/inferops-webhook";
 import { Injectable, Logger } from "@nestjs/common";
@@ -132,7 +134,7 @@ export class WebhookOutboxService {
 
 	constructor(
 		@InjectDatabase() private readonly db: Db,
-		config: ConfigService<EnvironmentVariables, true>,
+		private readonly config: ConfigService<EnvironmentVariables, true>,
 	) {
 		const url = config.get("INFEROPS_WEBHOOK_URL", { infer: true });
 		const secret = config.get("INFEROPS_WEBHOOK_SECRET", { infer: true });
@@ -214,17 +216,72 @@ export class WebhookOutboxService {
 		return result;
 	}
 
+	private async isCurrentPrimaryTarget(
+		target: WebhookTarget,
+		payload: Extract<
+			InferopsWebhookPayload,
+			{ type: typeof PRIMARY_CONTACT_EVENT }
+		>,
+	): Promise<boolean> {
+		const url = new URL(target.url);
+		const { connectionId, instanceId, generation } = payload.data;
+		if (
+			url.pathname !== `/crm/ingress/${connectionId}` ||
+			url.username ||
+			url.password ||
+			url.search ||
+			url.hash ||
+			(url.protocol !== "https:" &&
+				!(
+					url.protocol === "http:" &&
+					["127.0.0.1", "[::1]", "localhost"].includes(url.hostname)
+				))
+		)
+			return false;
+		const binding = await this.db.primaryWebhookBinding.findUnique({
+			where: { id: 1 },
+		});
+		return Boolean(
+			binding?.enabled &&
+				binding.connectionId === connectionId &&
+				binding.instanceId === instanceId &&
+				binding.generation === generation &&
+				binding.tenantId ===
+					this.config.get("INFERLAB_TENANT_ID", { infer: true }) &&
+				binding.spaceId ===
+					this.config.get("INFEROPS_SPACE_ID", { infer: true }) &&
+				binding.environmentId ===
+					this.config.get("INFERLAB_ENVIRONMENT_ID", { infer: true }),
+		);
+	}
+
 	private async send(
 		target: WebhookTarget,
 		delivery: ClaimedDelivery,
 	): Promise<DeliveryOutcome> {
-		const payload = parseInferopsWebhookPayload(delivery.payload);
-		const rawBody = JSON.stringify(payload);
-		const timestamp = Math.floor(Date.now() / 1000);
 		let statusCode: number | null = null;
 		let failure: string | null = null;
 
 		try {
+			const parsed = inferopsWebhookPayload.safeParse(delivery.payload);
+			if (
+				!parsed.success ||
+				parsed.data.id !== delivery.id ||
+				parsed.data.type !== delivery.event ||
+				(parsed.data.type === PRIMARY_CONTACT_EVENT &&
+					!(await this.isCurrentPrimaryTarget(target, parsed.data)))
+			) {
+				const settled = await this.settle(delivery, {
+					status: WebhookDeliveryStatus.FAILED,
+					claimToken: null,
+					lastStatusCode: null,
+					lastError: "Invalid delivery or inactive pairing",
+				});
+				return settled ? "failed" : this.superseded(delivery, null);
+			}
+			const payload = parsed.data;
+			const rawBody = JSON.stringify(payload);
+			const timestamp = Math.floor(Date.now() / 1000);
 			const response = await fetch(target.url, {
 				method: "POST",
 				redirect: "manual",

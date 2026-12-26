@@ -16,9 +16,9 @@ const publicProcedure = t.procedure;
 import { timelineInput, timelineOutput, timelineCountsInput, timelineCountsOutput, myTasksInput, myTasksOutput, taskListInput, taskListOutput, activityCreateInput, activityCreateOutput, activityUpdateInput, activityUpdateOutput, completeInput, completeOutput } from "../activities/activities.contracts";
 import { agentListOutput, agentReviseInput, agentReviseOutput, agentIdInput, agentFilesOutput, agentSaveFileInput, agentSaveFileOutput, agentByIdOutput, agentHistoryInput, agentHistoryOutput, agentActivityOutput, agentUpdateInput, agentUpdateOutput, agentDeployInput, agentDeployOutput, agentPauseOutput, agentResumeOutput, agentArchiveOutput, agentRestoreOutput, agentRemoveOutput, agentRunNowInput, agentRunNowOutput, agentRetryRunInput, agentRetryRunOutput, agentCancelRunInput, agentCancelRunOutput } from "../agent/agents.contracts";
 import { apiKeyListInput, apiKeyListOutput, createApiKeyInput, createApiKeyOutput, revokeApiKeyInput, revokeApiKeyOutput } from "../api-keys/api-keys.contracts";
-import { companyListInput, companyListOutput, companyIdInput, companyDetailOutput, companyOptionsInput, companyOptionOutput, companyCreateInput, companySummaryOutput, companyImportInput, companyImportOutput, companyUpdateArgs, companyArchiveResultOutput, companyBulkOwnerInput, companyBulkResultOutput, companyBulkInput, companyEnrichOutput, companyResearchOutput, setPrimaryContactInput, companySetPrimaryContactOutput } from "../companies/companies.contracts";
+import { companyListInput, companyListOutput, companyIdInput, companyDetailOutput, companyPrimaryRelationshipOutput, companyOptionsInput, companyOptionOutput, companyCreateInput, companySummaryOutput, companyImportInput, companyImportOutput, companyUpdateArgs, companyArchiveResultOutput, companyBulkOwnerInput, companyBulkResultOutput, companyBulkInput, companyEnrichOutput, companyResearchOutput, setPrimaryContactInput, companySetPrimaryContactOutput } from "../companies/companies.contracts";
 import { customerContactSectionsOutput, customerContactLinkInput, customerContactLinkOutput, customerContactGroupInput, customerContactUnlinkInput, customerContactUnlinkOutput, contactGroupListOutput, contactGroupCreateInput, contactGroupOutput, contactGroupUpdateInput, contactGroupIdInput, contactGroupRemoveOutput } from "@crm/validation/customer-contacts";
-import { contactListInput, contactListOutput, contactIdInput, contactByIdOutput, contactCreateInput, contactBasicOutput, contactUpdateArgs, contactNameOutput, contactEnrichOutput, contactFactInput, recordFactOutput, contactBriefInput, writeBriefOutput, contactJobChangeInput, jobChangeOutput, contactBulkOwnerInput, bulkResultOutput, contactBulkCompanyInput, contactBulkInput, factDecisionInput, decideFactOutput } from "../contacts/contacts.contracts";
+import { contactListInput, contactListOutput, contactIdInput, contactByIdOutput, contactPrimaryRelationshipOutput, contactCreateInput, contactBasicOutput, contactUpdateArgs, contactNameOutput, contactEnrichOutput, contactFactInput, recordFactOutput, contactBriefInput, writeBriefOutput, contactJobChangeInput, jobChangeOutput, contactBulkOwnerInput, bulkResultOutput, contactBulkCompanyInput, contactBulkInput, factDecisionInput, decideFactOutput } from "../contacts/contacts.contracts";
 import { conversationListInput, conversationListOutput, builderListOutput, builderResourceSearchInput, builderResourcesOutput, conversationIdInput, builderConversationDetailOutput, conversationEventsInput, conversationEventsOutput, conversationSaveInput, conversationIdOutput, builderConversationCreateInput, builderConversationSubmitInput, builderQuestionResponseInput, builderApprovalResponseInput, builderSessionLimitResponseInput, builderPermissionModeInput, builderResponseRatingInput, builderResponseRatingOutput, conversationShareStatusOutput, conversationShareTokenOutput, sharedConversationInput, sharedConversationOutput } from "../conversations/conversations.contracts";
 import { currencySettingsOutput, setReportingCurrencyInput, setManualRateInput, removeManualRateInput } from "../currency/currency.contracts";
 import { dashboardSummaryInput, dashboardSummaryOutput } from "../dashboard/dashboard.contracts";
@@ -161,6 +161,10 @@ const appRouter = t.router({
       .input(companyIdInput)
       .output(companyDetailOutput)
       .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    primaryRelationship: publicProcedure
+      .input(companyIdInput)
+      .output(companyPrimaryRelationshipOutput)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
     options: publicProcedure
       .input(companyOptionsInput)
       .output(companyOptionOutput)
@@ -263,6 +267,10 @@ const appRouter = t.router({
     byId: publicProcedure
       .input(contactIdInput)
       .output(contactByIdOutput)
+      .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
+    primaryRelationship: publicProcedure
+      .input(contactIdInput)
+      .output(contactPrimaryRelationshipOutput)
       .query(async () => "PLACEHOLDER_DO_NOT_REMOVE" as any),
     create: publicProcedure
       .input(contactCreateInput)

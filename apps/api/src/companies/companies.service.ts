@@ -22,6 +22,7 @@ import {
 	Injectable,
 	Logger,
 	NotFoundException,
+	PreconditionFailedException,
 } from "@nestjs/common";
 import { AgentQueueService } from "../agent/agent-queue.service";
 import { assertAgentEnabled } from "../agent/agent-switch";
@@ -166,6 +167,28 @@ export class CompaniesService {
 		};
 	}
 
+	async primaryRelationship(id: string, contactRead: boolean) {
+		const row = await this.db.company.findFirst({
+			where: { id, archivedAt: null },
+			select: {
+				id: true,
+				name: true,
+				updatedAt: true,
+				primaryContactRevision: true,
+				primaryContactId: contactRead,
+			},
+		});
+		if (!row) throw new NotFoundException("No active company.");
+		return {
+			id: row.id,
+			name: row.name,
+			revision: revisionOf(row.updatedAt),
+			relationshipRevision: row.primaryContactRevision,
+			...(contactRead && { primaryContactId: row.primaryContactId }),
+			withheld: contactRead ? [] : ["primaryContactId" as const],
+		};
+	}
+
 	async byId(id: string) {
 		const reportingCurrency = await this.conversion.reportingCurrency();
 		const company = await this.db.company.findUnique({
@@ -173,6 +196,7 @@ export class CompaniesService {
 			select: {
 				id: true,
 				updatedAt: true,
+				primaryContactRevision: true,
 				name: true,
 				domain: true,
 				website: true,
@@ -785,17 +809,37 @@ export class CompaniesService {
 		return { ok: true as const, queued };
 	}
 
-	async setPrimaryContact(companyId: string, contactId: string | null) {
+	async setPrimaryContact(
+		companyId: string,
+		contactId: string | null,
+		expectedRelationshipRevision?: number,
+	) {
 		try {
 			return await this.db.$transaction(async (tx) => {
-				await tx.$queryRaw`SELECT "id" FROM "company" WHERE "id" = ${companyId} FOR NO KEY UPDATE`;
-				if (contactId) {
+				const [current] = await tx.$queryRaw<
+					Array<{
+						id: string;
+						primaryContactId: string | null;
+						primaryContactRevision: number;
+						archivedAt: Date | null;
+					}>
+				>`SELECT "id", "primaryContactId", "primaryContactRevision", "archivedAt" FROM "company" WHERE "id" = ${companyId} FOR NO KEY UPDATE`;
+				if (!current || current.archivedAt)
+					throw new NotFoundException("No active company.");
+				if (
+					expectedRelationshipRevision !== undefined &&
+					current.primaryContactRevision !== expectedRelationshipRevision
+				)
+					throw new PreconditionFailedException(
+						"Stale primary contact revision.",
+					);
+				if (contactId !== null) {
 					await tx.$queryRaw`SELECT "id" FROM "contact" WHERE "id" = ${contactId} FOR NO KEY UPDATE`;
 					const contact = await tx.contact.findUnique({
 						where: { id: contactId },
-						select: { companyId: true },
+						select: { companyId: true, archivedAt: true },
 					});
-					if (!contact) {
+					if (!contact || contact.archivedAt) {
 						throw new NotFoundException(`No contact with id ${contactId}.`);
 					}
 					if (
@@ -807,6 +851,8 @@ export class CompaniesService {
 						);
 					}
 				}
+				if (current.primaryContactId === contactId)
+					return { id: current.id, primaryContactId: current.primaryContactId };
 				return tx.company.update({
 					where: { id: companyId },
 					data: { primaryContactId: contactId },

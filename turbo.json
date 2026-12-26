@@ -71,6 +71,7 @@
 			"dependsOn": ["topo", "^build"]
 		},
 		"test": {
+			"env": ["CRM_PRIMARY_OUTBOX_TEST"],
 			"dependsOn": ["topo", "^build"]
 		},
 		"dev": {
