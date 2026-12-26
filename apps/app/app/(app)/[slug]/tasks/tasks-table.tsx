@@ -48,7 +48,7 @@ export function TasksTable() {
 		placeholderData: (previous) => previous,
 	});
 	const users = useQuery(trpc.users.list.queryOptions());
-	const rows = tasks.data?.rows ?? [];
+	const rows = tasks.isError ? [] : (tasks.data?.rows ?? []);
 
 	const complete = useMutation(
 		trpc.activities.complete.mutationOptions({
@@ -233,7 +233,7 @@ export function TasksTable() {
 				search={<ListSearch inputRef={searchRef} placeholder="Search tasks…" />}
 				columns={columns}
 				rows={rows}
-				total={tasks.data?.total ?? 0}
+				total={tasks.isError ? 0 : (tasks.data?.total ?? 0)}
 				facetCounts={facetCounts}
 				facets={facets}
 				tabs={{
@@ -249,6 +249,7 @@ export function TasksTable() {
 				loading={tasks.isFetching}
 				empty={
 					<ListEmpty
+						retry={tasks.isError ? () => void tasks.refetch() : undefined}
 						query={query}
 						noun="tasks"
 						blank={{

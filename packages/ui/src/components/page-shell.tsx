@@ -76,7 +76,7 @@ function PageShellHeader({
 			)}
 			{...props}
 		>
-			<div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 sm:gap-x-4">
+			<div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 sm:gap-x-4 max-[380px]:grid-cols-1 max-[380px]:[&>[data-slot=page-shell-actions]]:col-start-1 max-[380px]:[&>[data-slot=page-shell-actions]]:row-start-3 max-[380px]:[&>[data-slot=page-shell-actions]]:justify-start">
 				{children}
 			</div>
 		</header>
@@ -101,7 +101,7 @@ function PageShellTitle({ className, ...props }: React.ComponentProps<"h1">) {
 		<h1
 			data-slot="page-shell-title"
 			className={cn(
-				"col-start-1 row-start-1 min-w-0 self-center text-balance font-semibold text-2xl tracking-tight",
+				"col-start-1 row-start-1 min-w-0 self-center text-balance font-semibold text-2xl tracking-tight sm:text-3xl",
 				className,
 			)}
 			{...props}

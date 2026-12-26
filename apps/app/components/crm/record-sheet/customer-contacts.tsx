@@ -49,9 +49,24 @@ export function customerContactCount(customer: Customer): number {
 function columnsFor(grouped: boolean) {
 	return [
 		{ id: "primary", srLabel: "Primary", width: "w-10", className: "pl-0" },
-		{ id: "name", header: "Name", width: grouped ? "w-[26%]" : "w-[30%]" },
-		{ id: "title", header: "Title", width: grouped ? "w-[18%]" : "w-[24%]" },
-		{ id: "email", header: "Email", width: grouped ? "w-[22%]" : "w-[26%]" },
+		{
+			id: "name",
+			header: "Name",
+			className: "@max-md/simple-table:w-[calc(55cqw-1rem)]",
+			width: grouped ? "w-[26%]" : "w-[30%]",
+		},
+		{
+			id: "title",
+			header: "Title",
+			className: "@max-md/simple-table:w-[calc(45cqw-1.5rem)]",
+			width: grouped ? "w-[18%]" : "w-[24%]",
+		},
+		{
+			id: "email",
+			header: "Email",
+			className: "@max-md/simple-table:w-auto",
+			width: grouped ? "w-[22%]" : "w-[26%]",
+		},
 		...(grouped ? [{ id: "group", header: "Group", width: "w-[18%]" }] : []),
 		{ id: "owner", header: "Owner", width: grouped ? "w-[16%]" : "w-[20%]" },
 		{ id: "unlink", srLabel: "Unlink", width: "w-10" },
@@ -96,7 +111,11 @@ export function CustomerContactSections({ customer }: { customer: Customer }) {
 	);
 
 	const table = (section: Section) => (
-		<SimpleTable variant="panel" columns={columns}>
+		<SimpleTable
+			variant="panel"
+			scrollLabel="Related contacts"
+			columns={columns}
+		>
 			{section.contacts.map((contact) => {
 				const name = contactName(contact);
 				const unlinkable = !contact.isPrimary && !contact.worksHere;

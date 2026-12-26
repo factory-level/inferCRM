@@ -53,7 +53,7 @@ export default function RootLayout({
 		>
 			<body className="flex min-h-full flex-col font-sans">
 				<NuqsAdapter>
-					<TRPCReactProvider>
+					<TRPCReactProvider showDevtools={!process.env.CRM_DEV_INSTANCE}>
 						<ThemeProvider>
 							<TooltipProvider>{children}</TooltipProvider>
 							<Suspense>

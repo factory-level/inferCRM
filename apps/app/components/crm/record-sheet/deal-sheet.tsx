@@ -201,7 +201,13 @@ export function DealSheet({ dealId }: { dealId: string }) {
 			<RecordSheetFrame
 				kind="deal"
 				loading={query.isPending}
-				error={query.error?.message ?? null}
+				error={query.isError}
+				unavailable={
+					query.error?.data?.code === "NOT_FOUND" ||
+					query.error?.data?.code === "FORBIDDEN"
+				}
+				retrying={query.isFetching}
+				onRetry={() => void query.refetch()}
 				title={deal?.name ?? "Deal"}
 				media={
 					deal ? (
@@ -544,7 +550,11 @@ function DealContacts({
 	return (
 		<>
 			{form}
-			<SimpleTable variant="panel" columns={CONTACT_COLUMNS}>
+			<SimpleTable
+				variant="panel"
+				scrollLabel="Related contacts"
+				columns={CONTACT_COLUMNS}
+			>
 				{deal.contacts.map((contact) => (
 					<SimpleTableRow
 						key={contact.id}

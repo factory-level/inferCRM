@@ -90,7 +90,7 @@ function AppSidebarGroup({
 }
 
 const itemClassName =
-	"flex h-9 w-full min-w-0 items-center gap-2 overflow-hidden rounded-md px-2.5 text-left text-muted-foreground text-sm outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:text-foreground [&_svg]:size-4 [&_svg]:shrink-0";
+	"flex h-11 w-full min-w-0 items-center gap-3 overflow-hidden rounded-lg px-3 text-left font-medium text-muted-foreground text-sm lg:h-10 outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:bg-accent aria-[current=page]:font-semibold aria-[current=page]:text-accent-foreground [&_svg]:size-4 [&_svg]:shrink-0";
 
 const actionClassName =
 	"absolute inset-y-0 right-1 flex items-center opacity-100 motion-safe:transition-opacity [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/item:pointer-events-auto [@media(hover:hover)]:group-focus-within/item:opacity-100 [@media(hover:hover)]:group-hover/item:pointer-events-auto [@media(hover:hover)]:group-hover/item:opacity-100";

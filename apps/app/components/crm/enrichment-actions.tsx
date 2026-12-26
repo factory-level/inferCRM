@@ -69,7 +69,7 @@ function CompanyEnrichmentControls({
 				) : (
 					<Icon icon={RefreshCwIcon} data-icon="inline-start" />
 				)}
-				<span className="hidden sm:inline">Re-enrich</span>
+				<span className="max-sm:sr-only">Re-enrich</span>
 			</Button>
 
 			<Button
@@ -82,7 +82,7 @@ function CompanyEnrichmentControls({
 				) : (
 					<Icon icon={WandSparklesIcon} data-icon="inline-start" />
 				)}
-				<span className="hidden sm:inline">Research</span>
+				<span className="max-sm:sr-only">Research</span>
 			</Button>
 		</>
 	);
@@ -124,7 +124,7 @@ function ContactEnrichmentControl({ contactId }: { contactId: string }) {
 			) : (
 				<Icon icon={RefreshCwIcon} data-icon="inline-start" />
 			)}
-			<span className="hidden sm:inline">Re-enrich</span>
+			<span className="max-sm:sr-only">Re-enrich</span>
 		</Button>
 	);
 }

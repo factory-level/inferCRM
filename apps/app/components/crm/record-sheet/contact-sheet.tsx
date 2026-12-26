@@ -60,6 +60,7 @@ import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
 import type { RouterOutputs } from "@/lib/trpc/types";
 import { useAgentEnabled } from "@/lib/use-agent-enabled";
+import { useIntegratedWorkspace } from "@/lib/workspace-mode";
 import { RecordActions } from "./record-actions";
 import { DealAmount, RecordSheetFrame } from "./record-parts";
 import { useOpenRecord, useRecordSheetView } from "./record-stack";
@@ -89,6 +90,7 @@ const DEAL_COLUMNS = [
 
 export function ContactSheet({ contactId }: { contactId: string }) {
 	const agentOn = useAgentEnabled();
+	const integrated = useIntegratedWorkspace();
 	const trpc = useTRPC();
 	const cache = useCrmCache();
 	const { tab, setTab } = useRecordSheetView("overview");
@@ -164,7 +166,13 @@ export function ContactSheet({ contactId }: { contactId: string }) {
 			<RecordSheetFrame
 				kind="contact"
 				loading={query.isPending}
-				error={query.error?.message ?? null}
+				error={query.isError}
+				unavailable={
+					query.error?.data?.code === "NOT_FOUND" ||
+					query.error?.data?.code === "FORBIDDEN"
+				}
+				retrying={query.isFetching}
+				onRetry={() => void query.refetch()}
 				title={contact ? contactName(contact) : "Contact"}
 				media={
 					contact ? (
@@ -188,7 +196,7 @@ export function ContactSheet({ contactId }: { contactId: string }) {
 							{contact.isPrimaryContact ? (
 								<StatusIndicator tone="success" label="Primary contact" />
 							) : null}
-							{contact.enrichmentStatus !== "COMPLETE" ? (
+							{!integrated && contact.enrichmentStatus !== "COMPLETE" ? (
 								<EnrichmentIndicator
 									status={contact.enrichmentStatus}
 									queued={contact.queued}
@@ -201,12 +209,14 @@ export function ContactSheet({ contactId }: { contactId: string }) {
 				actions={
 					contact ? (
 						<>
-							<ContactEnrichmentAction contactId={contact.id} />
+							{!integrated ? (
+								<ContactEnrichmentAction contactId={contact.id} />
+							) : null}
 							{contact.email ? (
 								<Button asChild variant="outline" size="sm">
 									<a href={`mailto:${contact.email}`}>
 										<Icon icon={MailIcon} data-icon="inline-start" />
-										<span className="hidden sm:inline">Email</span>
+										<span className="max-sm:sr-only">Email</span>
 									</a>
 								</Button>
 							) : null}
@@ -223,7 +233,7 @@ export function ContactSheet({ contactId }: { contactId: string }) {
 									}
 								>
 									<Icon icon={StarIcon} data-icon="inline-start" />
-									<span className="hidden sm:inline">Make primary</span>
+									<span className="max-sm:sr-only">Make primary</span>
 								</Button>
 							) : null}
 							<RecordActions
@@ -615,7 +625,11 @@ function ContactDeals({ contact }: { contact: Contact }) {
 	}
 
 	return (
-		<SimpleTable variant="panel" columns={DEAL_COLUMNS}>
+		<SimpleTable
+			variant="panel"
+			scrollLabel="Related deals"
+			columns={DEAL_COLUMNS}
+		>
 			{contact.deals.map((deal) => (
 				<SimpleTableRow
 					key={deal.id}
