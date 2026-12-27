@@ -121,7 +121,7 @@ const baseAuth = betterAuth({
 	advanced: {
 		cookiePrefix: AUTH_COOKIE_PREFIX,
 
-		useSecureCookies: env.isProduction,
+		useSecureCookies: env.isProduction && !process.env.CRM_DEV_INSTANCE,
 		...(env.cookieDomain && {
 			crossSubDomainCookies: {
 				enabled: true,
