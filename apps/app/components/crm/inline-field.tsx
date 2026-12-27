@@ -15,7 +15,7 @@ import { SOURCED_VALUE, SourcedValue } from "@crm/ui/components/sourced-value";
 import { Spinner } from "@crm/ui/components/spinner";
 import { Textarea } from "@crm/ui/components/textarea";
 import { cn } from "@crm/ui/lib/utils";
-import { useId, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import { PROPERTY_LABEL, PROPERTY_ROW } from "@/components/detail-sheet";
 
 const ROW = cn(PROPERTY_ROW, "items-center");
@@ -31,6 +31,31 @@ export function savingValue(update: {
 }): (key: string) => boolean {
 	const fields = update.isPending ? (update.variables?.data?.fields ?? {}) : {};
 	return (key) => key in fields;
+}
+
+function useInlineEditor(value: string | null, onSave: (next: string) => void) {
+	const [editing, setEditing] = useState(false);
+	const [draft, setDraft] = useState(value ?? "");
+	const cancelled = useRef(false);
+	const trigger = useCallback((button: HTMLButtonElement | null) => {
+		if (!button || !cancelled.current) return;
+		cancelled.current = false;
+		button.focus({ preventScroll: true });
+	}, []);
+
+	const commit = () => {
+		if (cancelled.current) return;
+		setEditing(false);
+		if (draft.trim() !== (value ?? "")) onSave(draft.trim());
+	};
+
+	const cancel = () => {
+		cancelled.current = true;
+		setDraft(value ?? "");
+		setEditing(false);
+	};
+
+	return { editing, setEditing, draft, setDraft, commit, cancel, trigger };
 }
 
 export function InlineField({
@@ -57,13 +82,8 @@ export function InlineField({
 	const id = useId();
 	const labelId = `${id}-label`;
 	const valueId = `${id}-value`;
-	const [editing, setEditing] = useState(false);
-	const [draft, setDraft] = useState(value ?? "");
-
-	const commit = () => {
-		setEditing(false);
-		if (draft.trim() !== (value ?? "")) onSave(draft.trim());
-	};
+	const { editing, setEditing, draft, setDraft, commit, cancel, trigger } =
+		useInlineEditor(value, onSave);
 
 	const shown = saving ? draft.trim() : (value ?? "");
 
@@ -74,6 +94,7 @@ export function InlineField({
 			id={id}
 			type={type}
 			autoFocus
+			data-inline-editor=""
 			value={draft}
 			placeholder={placeholder}
 			onChange={(event) => setDraft(event.target.value)}
@@ -83,17 +104,15 @@ export function InlineField({
 					event.preventDefault();
 					commit();
 				}
-				if (event.key === "Escape") {
-					setDraft(value ?? "");
-					setEditing(false);
-				}
+				if (event.key === "Escape") cancel();
 			}}
 		/>
 	) : (
 		<Button
+			ref={trigger}
 			variant="ghost"
 			size="sm"
-			className={CONTROL}
+			className={cn(CONTROL, "h-auto min-h-8 py-1 text-left whitespace-normal")}
 			disabled={saving}
 			aria-labelledby={`${labelId} ${valueId}`}
 			onClick={() => {
@@ -103,7 +122,10 @@ export function InlineField({
 		>
 			{saving ? <Spinner /> : null}
 			{shown ? (
-				<span id={valueId} className={cn("truncate", sourced && SOURCED_VALUE)}>
+				<span
+					id={valueId}
+					className={cn("min-w-0 wrap-anywhere", sourced && SOURCED_VALUE)}
+				>
 					{render ? render(shown) : shown}
 				</span>
 			) : (
@@ -158,19 +180,15 @@ export function InlineTextCell({
 	saving?: boolean;
 	placeholder?: string;
 }) {
-	const [editing, setEditing] = useState(false);
-	const [draft, setDraft] = useState(value ?? "");
-
-	const commit = () => {
-		setEditing(false);
-		if (draft.trim() !== (value ?? "")) onSave(draft.trim());
-	};
+	const { editing, setEditing, draft, setDraft, commit, cancel, trigger } =
+		useInlineEditor(value, onSave);
 
 	if (editing) {
 		return (
 			<Input
 				aria-label={label}
 				autoFocus
+				data-inline-editor=""
 				value={draft}
 				placeholder={placeholder}
 				onClick={(event) => event.stopPropagation()}
@@ -181,10 +199,7 @@ export function InlineTextCell({
 						event.preventDefault();
 						commit();
 					}
-					if (event.key === "Escape") {
-						setDraft(value ?? "");
-						setEditing(false);
-					}
+					if (event.key === "Escape") cancel();
 				}}
 			/>
 		);
@@ -194,6 +209,7 @@ export function InlineTextCell({
 
 	return (
 		<Button
+			ref={trigger}
 			variant="ghost"
 			size="sm"
 			aria-label={label}
@@ -230,13 +246,8 @@ export function InlineTextArea({
 	saving?: boolean;
 	placeholder?: string;
 }) {
-	const [editing, setEditing] = useState(false);
-	const [draft, setDraft] = useState(value ?? "");
-
-	const commit = () => {
-		setEditing(false);
-		if (draft.trim() !== (value ?? "")) onSave(draft.trim());
-	};
+	const { editing, setEditing, draft, setDraft, commit, cancel, trigger } =
+		useInlineEditor(value, onSave);
 
 	if (editing) {
 		return (
@@ -244,6 +255,7 @@ export function InlineTextArea({
 				variant="flush"
 				aria-label={label}
 				autoFocus
+				data-inline-editor=""
 				value={draft}
 				placeholder={placeholder}
 				onChange={(event) => setDraft(event.target.value)}
@@ -253,10 +265,7 @@ export function InlineTextArea({
 						event.preventDefault();
 						commit();
 					}
-					if (event.key === "Escape") {
-						setDraft(value ?? "");
-						setEditing(false);
-					}
+					if (event.key === "Escape") cancel();
 				}}
 			/>
 		);
@@ -266,6 +275,7 @@ export function InlineTextArea({
 
 	return (
 		<Button
+			ref={trigger}
 			variant="ghost"
 			size="block-flush"
 			aria-label={label}

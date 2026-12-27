@@ -12,6 +12,7 @@ import { Suspense } from "react";
 import { useMobileNav } from "@/components/mobile-nav";
 import { SEARCH_PARAM } from "@/lib/search-param-keys";
 import { useAgentEnabled } from "@/lib/use-agent-enabled";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useWorkspaceUrl } from "@/lib/use-workspace-url";
 
 const SEARCH_PLACEHOLDER = "Search companies, contacts and deals…";
@@ -45,6 +46,7 @@ function WorkspaceChatLink() {
 }
 
 function WorkspaceSearch() {
+	const hydrated = useHydrated();
 	const [, setOpen] = useQueryState(
 		SEARCH_PARAM.dialog.switcher,
 		parseAsBoolean.withDefault(false),
@@ -53,6 +55,7 @@ function WorkspaceSearch() {
 	return (
 		<AppShellSearch
 			placeholder={SEARCH_PLACEHOLDER}
+			disabled={!hydrated}
 			onOpen={() => void setOpen(true)}
 		/>
 	);
@@ -68,10 +71,12 @@ export function WorkspaceShell({
 	children: React.ReactNode;
 }) {
 	const { open, setOpen } = useMobileNav();
+	const hydrated = useHydrated();
 
 	return (
 		<AppShell
 			navOpen={open}
+			navDisabled={!hydrated}
 			onNavOpenChange={setOpen}
 			product="CRM"
 			home={

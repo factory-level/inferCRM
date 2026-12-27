@@ -1,3 +1,4 @@
+import { env } from "@crm/auth/env";
 import { inferopsCompanyApps } from "@crm/auth/inferops";
 import { notFound, unstable_rethrow } from "next/navigation";
 import { connection } from "next/server";
@@ -15,6 +16,7 @@ import { WorkspaceShell } from "@/components/workspace-shell";
 import { requireMailboxAccess } from "@/lib/session";
 import { HydrateClient } from "@/lib/trpc/hydrate";
 import { getServerQueryClient, getServerTrpc } from "@/lib/trpc/server";
+import { IntegratedWorkspace } from "@/lib/workspace-mode";
 
 export const instant = false;
 
@@ -23,32 +25,34 @@ export default function AppLayout({
 	params,
 }: LayoutProps<"/[slug]">) {
 	return (
-		<MobileNavProvider>
-			<RecordStackBoundary>
-				<WorkspaceShell
-					sidebar={
-						<Suspense fallback={<WorkspaceNavFallback />}>
-							<WorkspaceSidebar />
-						</Suspense>
-					}
-					end={
-						<Suspense fallback={<AccountMenuFallback />}>
-							<WorkspaceAccount params={params} />
-						</Suspense>
-					}
-				>
-					{children}
-				</WorkspaceShell>
+		<IntegratedWorkspace value={Boolean(env.inferops)}>
+			<MobileNavProvider>
+				<RecordStackBoundary>
+					<WorkspaceShell
+						sidebar={
+							<Suspense fallback={<WorkspaceNavFallback />}>
+								<WorkspaceSidebar />
+							</Suspense>
+						}
+						end={
+							<Suspense fallback={<AccountMenuFallback />}>
+								<WorkspaceAccount params={params} />
+							</Suspense>
+						}
+					>
+						{children}
+					</WorkspaceShell>
 
-				<Suspense fallback={null}>
-					<RecordSheetHost />
-				</Suspense>
+					<Suspense fallback={null}>
+						<RecordSheetHost />
+					</Suspense>
 
-				<Suspense fallback={null}>
-					<QuickSwitcher />
-				</Suspense>
-			</RecordStackBoundary>
-		</MobileNavProvider>
+					<Suspense fallback={null}>
+						<QuickSwitcher />
+					</Suspense>
+				</RecordStackBoundary>
+			</MobileNavProvider>
+		</IntegratedWorkspace>
 	);
 }
 

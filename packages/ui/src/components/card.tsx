@@ -38,12 +38,13 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
 	);
 }
 
-function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
+function CardDescription({ className,alwaysVisible,...props }: React.ComponentProps<"div">&{alwaysVisible?:boolean}) {
 	return (
 		<div
 			data-slot="card-description"
 			className={cn(
-				"hidden text-pretty text-sm text-muted-foreground sm:block",
+				"text-pretty text-sm text-muted-foreground",
+        !alwaysVisible && "hidden sm:block",
 				className,
 			)}
 			{...props}

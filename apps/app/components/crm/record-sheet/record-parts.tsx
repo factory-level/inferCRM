@@ -10,14 +10,16 @@ import {
 	RecordSheetLoading,
 	type RecordSheetTab,
 } from "@crm/ui/components/record-sheet";
+import { SheetTitle } from "@crm/ui/components/sheet";
 import { SimpleTableRow } from "@crm/ui/components/simple-table";
 import { TableCell } from "@crm/ui/components/table";
 import { formatMoney } from "@crm/ui/lib/format";
 import { useQueryClient } from "@tanstack/react-query";
-import { PlusIcon } from "lucide-react";
+import { FileQuestionIcon, PlusIcon, RefreshCwIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { contactName } from "@/components/crm/contact-name";
 import { useTRPC } from "@/lib/trpc/client";
+import { useIntegratedWorkspace } from "@/lib/workspace-mode";
 import {
 	type RecordKind,
 	type RecordRef,
@@ -59,6 +61,9 @@ export function RecordSheetFrame({
 	kind,
 	loading,
 	error,
+	unavailable,
+	retrying,
+	onRetry,
 	title,
 	media,
 	pills,
@@ -70,7 +75,10 @@ export function RecordSheetFrame({
 }: {
 	kind: RecordKind;
 	loading: boolean;
-	error: string | null;
+	error: boolean;
+	unavailable: boolean;
+	retrying: boolean;
+	onRetry: () => void;
 	title: string;
 	media?: ReactNode;
 	pills?: ReactNode;
@@ -80,6 +88,10 @@ export function RecordSheetFrame({
 	onTabChange: (tab: string) => void;
 	rail?: ReactNode;
 }) {
+	const integrated = useIntegratedWorkspace();
+	const available = integrated
+		? tabs.filter((entry) => entry.value !== "activity")
+		: tabs;
 	const { stack, close, closeAll, navigation } = useRecordStack();
 	const previous = stack.length > 1 ? stack.at(-2) : undefined;
 	const previousName = useRecordName(previous);
@@ -100,28 +112,57 @@ export function RecordSheetFrame({
 				onClose={closeAll}
 			/>
 
-			<RecordSheetHeader
-				title={loading || error ? KIND_LABEL[kind] : title}
-				loading={loading}
-				media={media}
-				pills={pills}
-				actions={actions}
-			/>
-
-			{loading ? (
-				<RecordSheetLoading tabs={tabs.length} />
-			) : error ? (
-				<div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1 p-6 text-center">
-					<p className="font-medium text-sm">This record could not be loaded</p>
-					<p className="text-muted-foreground text-sm">{error}</p>
+			{error && !loading ? (
+				<div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-8 text-center">
+					<div className="mx-auto my-auto flex w-full max-w-xs flex-col items-center gap-4">
+						<span className="grid size-14 place-content-center rounded-2xl bg-muted text-muted-foreground">
+							<FileQuestionIcon aria-hidden="true" className="size-7" />
+						</span>
+						<div className="space-y-2" role="alert">
+							<SheetTitle className="text-pretty text-xl leading-tight tracking-tight">
+								This record could not be loaded
+							</SheetTitle>
+							<p className="text-pretty text-muted-foreground text-sm leading-relaxed">
+								{unavailable
+									? "Check the link and make sure you have access in this workspace."
+									: "Check your connection and try again."}
+							</p>
+						</div>
+						<div className="flex flex-wrap justify-center gap-2">
+							<Button variant="secondary" onClick={close}>
+								{previous ? "Go back" : "Dismiss"}
+							</Button>
+							<Button
+								disabled={retrying}
+								onClick={onRetry}
+								aria-busy={retrying}
+							>
+								<RefreshCwIcon aria-hidden="true" data-icon="inline-start" />
+								{retrying ? "Trying again…" : "Try again"}
+							</Button>
+						</div>
+					</div>
 				</div>
 			) : (
-				<RecordSheetBody
-					tabs={tabs}
-					value={tab}
-					onValueChange={onTabChange}
-					rail={rail}
-				/>
+				<>
+					<RecordSheetHeader
+						title={loading ? KIND_LABEL[kind] : title}
+						loading={loading}
+						media={media}
+						pills={pills}
+						actions={actions}
+					/>
+					{loading ? (
+						<RecordSheetLoading tabs={available.length} />
+					) : (
+						<RecordSheetBody
+							tabs={available}
+							value={tab}
+							onValueChange={onTabChange}
+							rail={rail}
+						/>
+					)}
+				</>
 			)}
 		</>
 	);

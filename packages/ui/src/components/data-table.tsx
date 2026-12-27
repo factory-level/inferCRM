@@ -88,6 +88,7 @@ export type DataTableColumn<TRow> = {
 	defaultHidden?: boolean;
 	hideBelow?: TableSize;
 	lines?: 1 | 2;
+	wrap?: boolean;
 };
 
 export type DataTableFacet = {
@@ -179,11 +180,16 @@ const COLUMN_HEAD_CLASS = cn(
 
 const COLUMN_CELL_CLASS = cn("overflow-hidden px-3", COLUMN_LAYOUT_CLASS);
 
+const WRAPPED_CELL_CLASS = cn(
+	"whitespace-normal wrap-anywhere [&_.truncate]:whitespace-normal [&_button]:min-h-8",
+	"@max-xl/table:px-2 @max-xl/table:[&_[data-slot=entity-logo]]:hidden",
+);
+
 const TABLE_CLASS =
 	"table-fixed [&_td:first-child]:pl-4 [&_th:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th:last-child]:pr-4";
 
 const TABLE_CONTAINER_CLASS =
-	"min-h-0 overflow-auto rounded-md bg-card shadow-border";
+	"min-h-0 overflow-auto rounded-md bg-card shadow-border [@media(max-height:40rem)]:max-h-[75svh] [@media(max-height:40rem)]:shrink-0";
 
 const TABLE_HEADER_CLASS =
 	"sticky top-0 z-10 bg-card [&_th]:bg-card [&_tr]:border-0 [&_tr]:shadow-divider";
@@ -867,7 +873,10 @@ export function DataTable<TRow, TSub = unknown>({
 										<TableHead
 											key={column.id}
 											{...columnLayout(column)}
-											className={COLUMN_HEAD_CLASS}
+											className={cn(
+												COLUMN_HEAD_CLASS,
+												column.wrap && "@max-xl/table:px-2",
+											)}
 											aria-sort={
 												isActive
 													? query.dir === "asc"
@@ -883,6 +892,8 @@ export function DataTable<TRow, TSub = unknown>({
 													onClick={() => query.toggleSort(column.id)}
 													className={cn(
 														"-ml-2 font-medium text-13 text-muted-foreground hover:text-foreground",
+														column.wrap &&
+															"@max-xl/table:ml-0 @max-xl/table:px-0",
 														column.align === "right" &&
 															"-mr-2 ml-0 flex-row-reverse",
 														column.align === "center" && "mx-auto",
@@ -977,7 +988,11 @@ export function DataTable<TRow, TSub = unknown>({
 											<TableCell
 												key={column.id}
 												{...columnLayout(column)}
-												className={cn(COLUMN_CELL_CLASS, "py-3")}
+												className={cn(
+													COLUMN_CELL_CLASS,
+													"py-3",
+													column.wrap && WRAPPED_CELL_CLASS,
+												)}
 											>
 												{column.cell(row)}
 											</TableCell>

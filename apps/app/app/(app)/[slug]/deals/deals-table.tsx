@@ -37,6 +37,7 @@ const COLUMNS: DataTableColumn<DealRow>[] = [
 	{
 		id: "name",
 		header: "Deal",
+		wrap: true,
 		sortable: true,
 		hideable: false,
 		cell: (row) => (
@@ -47,14 +48,14 @@ const COLUMNS: DataTableColumn<DealRow>[] = [
 		id: "company",
 		header: "Customer",
 		sortable: true,
-		width: { sm: "40" },
+		wrap: true,
 		cell: (row) => <CompanyCell company={row.company} />,
 	},
 	{
 		id: "stage",
 		header: "Stage",
 		sortable: true,
-		width: { sm: "40" },
+		wrap: true,
 		cell: (row) => <DealStageMenu dealId={row.id} stage={row.stage} />,
 	},
 	{
@@ -77,7 +78,7 @@ const COLUMNS: DataTableColumn<DealRow>[] = [
 		id: "owner",
 		header: "Owner",
 		sortable: true,
-		width: "40",
+		wrap: true,
 		hideBelow: "md",
 		cell: (row) => <OwnerCell owner={row.owner} />,
 	},
@@ -159,7 +160,7 @@ export function DealsTable() {
 	});
 	const users = useQuery(trpc.users.list.queryOptions());
 
-	const rows = deals.data?.rows ?? [];
+	const rows = deals.isError ? [] : (deals.data?.rows ?? []);
 	const selection = useTableSelection(
 		useMemo(() => rows.map((row) => row.id), [rows]),
 	);
@@ -244,7 +245,7 @@ export function DealsTable() {
 			}
 			columns={columns}
 			rows={rows}
-			total={deals.data?.total ?? 0}
+			total={deals.isError ? 0 : (deals.data?.total ?? 0)}
 			facetCounts={facetCounts}
 			facets={facets}
 			tabs={{
@@ -278,6 +279,7 @@ export function DealsTable() {
 			}
 			empty={
 				<ListEmpty
+					retry={deals.isError ? () => void deals.refetch() : undefined}
 					query={query}
 					noun="deals"
 					archived={input.archived}

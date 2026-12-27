@@ -42,20 +42,19 @@ export function SetupPromptButton({ location }: { location: CtaLocation }) {
 				</span>
 			</Button>
 			{status === "manual" && (
-				<label
-					htmlFor={`setup-prompt-${location}`}
-					className="flex w-full flex-col gap-2 text-sm"
-				>
-					<span role="status">
+				<div className="flex w-full flex-col gap-2 text-sm">
+					<span id={`setup-message-${location}`} role="status">
 						Clipboard access failed. Copy this prompt manually.
 					</span>
+					<label htmlFor={`setup-prompt-${location}`}>Setup prompt</label>
 					<Textarea
 						id={`setup-prompt-${location}`}
+						aria-describedby={`setup-message-${location}`}
 						readOnly
 						value={SETUP_PROMPT}
 						onFocus={(event) => event.currentTarget.select()}
 					/>
-				</label>
+				</div>
 			)}
 		</>
 	);

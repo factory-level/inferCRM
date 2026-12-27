@@ -42,6 +42,7 @@ export function SimpleTable({
 	surface = "popover",
 	className,
 	containerClassName,
+	scrollLabel,
 	headerClassName,
 	headerRowClassName,
 	headerHeight,
@@ -52,6 +53,7 @@ export function SimpleTable({
 	surface?: keyof typeof PANEL_SURFACE;
 	className?: string;
 	containerClassName?: string;
+	scrollLabel?: string;
 	headerClassName?: string;
 	headerRowClassName?: string;
 	headerHeight?: string;
@@ -60,14 +62,18 @@ export function SimpleTable({
 
 	return (
 		<Table
+			scrollLabel={scrollLabel}
 			className={cn(
 				"w-full",
 				panel && "table-fixed [&_td>*]:max-w-full",
+				scrollLabel &&
+					"min-w-2xl [&_td]:wrap-anywhere [&_td]:whitespace-normal [&_td_.truncate]:wrap-anywhere [&_td_.truncate]:whitespace-normal [&_th]:whitespace-normal",
 				className,
 			)}
 			containerClassName={cn(
 				panel &&
 					"@container/simple-table min-h-0 flex-1 overflow-x-hidden overflow-y-auto",
+				scrollLabel && "overflow-x-auto [@media(max-height:30rem)]:min-h-40",
 				!panel && "rounded-lg border bg-card",
 				containerClassName,
 			)}
@@ -84,7 +90,6 @@ export function SimpleTable({
 					{columns.map((column) => (
 						<TableHead
 							key={column.id}
-							aria-label={column.header ? undefined : column.srLabel}
 							className={cn(
 								headerHeight ?? "h-9",
 								"px-3 font-normal text-muted-foreground",
@@ -93,7 +98,9 @@ export function SimpleTable({
 								column.className,
 							)}
 						>
-							{column.header}
+							{column.header ?? (
+								<span className="sr-only">{column.srLabel}</span>
+							)}
 						</TableHead>
 					))}
 				</TableRow>

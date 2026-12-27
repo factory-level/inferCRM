@@ -29,6 +29,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
+import { useIntegratedWorkspace } from "@/lib/workspace-mode";
 import {
 	type RecordKind,
 	type RecordRef,
@@ -120,6 +121,7 @@ export function RecordActions({
 	const [confirming, setConfirming] = useState(false);
 	const archive = useArchiveRecord(record);
 	const restore = useRestoreRecord(record);
+	const integrated = useIntegratedWorkspace();
 	const purge = usePurgeRecord(record);
 
 	const pending = archive.isPending || restore.isPending || purge.isPending;
@@ -142,13 +144,15 @@ export function RecordActions({
 								<Icon icon={Undo2Icon} />
 								Restore {NOUN[record.kind]}
 							</DropdownMenuItem>
-							<DropdownMenuItem
-								variant="destructive"
-								onSelect={() => setConfirming(true)}
-							>
-								<Icon icon={Trash2Icon} />
-								Delete {NOUN[record.kind]} forever
-							</DropdownMenuItem>
+							{!integrated ? (
+								<DropdownMenuItem
+									variant="destructive"
+									onSelect={() => setConfirming(true)}
+								>
+									<Icon icon={Trash2Icon} />
+									Delete {NOUN[record.kind]} forever
+								</DropdownMenuItem>
+							) : null}
 						</>
 					) : (
 						<DropdownMenuItem

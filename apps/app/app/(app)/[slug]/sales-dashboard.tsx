@@ -188,7 +188,7 @@ export function SalesDashboard({ summary }: { summary: Summary }) {
 							/>
 						</div>
 					) : (
-						<EmptyChart label="No deals closed or created yet" />
+						<EmptyChart label="No deal values to chart for these six months" />
 					)}
 				</ChartPanel>
 
@@ -229,7 +229,13 @@ export function SalesDashboard({ summary }: { summary: Summary }) {
 							</ul>
 						</div>
 					) : (
-						<EmptyChart label="Nothing open" />
+						<EmptyChart
+							label={
+								pipeline.totalDeals === 0
+									? "No open deals"
+									: "No open deal values to chart"
+							}
+						/>
 					)}
 				</ChartPanel>
 			</DashboardRow>

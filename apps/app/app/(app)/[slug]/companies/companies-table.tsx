@@ -34,6 +34,7 @@ import {
 } from "@/lib/enrichment-status";
 import { useTRPC } from "@/lib/trpc/client";
 import type { RouterOutputs } from "@/lib/trpc/types";
+import { useIntegratedWorkspace } from "@/lib/workspace-mode";
 import { CompaniesBulkActions } from "./companies-bulk-actions";
 import { companiesSearchParams } from "./companies-search-params";
 
@@ -45,6 +46,7 @@ const COLUMNS: DataTableColumn<CompanyRow>[] = [
 		header: "Customer",
 		sortable: true,
 		hideable: false,
+		wrap: true,
 		cell: (row) => (
 			<span className="flex min-w-0 items-center gap-2.5">
 				<EntityLogo
@@ -173,6 +175,7 @@ const ARCHIVED_COLUMN: DataTableColumn<CompanyRow> = {
 };
 
 export function CompaniesTable() {
+	const integrated = useIntegratedWorkspace();
 	const openRecord = useOpenRecord();
 	const trpc = useTRPC();
 	const prefetchRecord = usePrefetchRecord();
@@ -191,7 +194,7 @@ export function CompaniesTable() {
 	});
 	const users = useQuery(trpc.users.list.queryOptions());
 
-	const rows = companies.data?.rows ?? [];
+	const rows = companies.isError ? [] : (companies.data?.rows ?? []);
 	const selection = useTableSelection(
 		useMemo(() => rows.map((row) => row.id), [rows]),
 	);
@@ -248,7 +251,7 @@ export function CompaniesTable() {
 		<DataTable
 			label="Customers"
 			query={query}
-			search={<ListSearch placeholder="Search companies…" />}
+			search={<ListSearch placeholder="Search customers…" />}
 			actions={
 				<>
 					<SavedViewsMenu entity="COMPANY" table={table} />
@@ -265,7 +268,7 @@ export function CompaniesTable() {
 			}
 			columns={columns}
 			rows={rows}
-			total={companies.data?.total ?? 0}
+			total={companies.isError ? 0 : (companies.data?.total ?? 0)}
 			facetCounts={facetCounts}
 			facets={facets}
 			selection={{
@@ -290,12 +293,15 @@ export function CompaniesTable() {
 			}
 			empty={
 				<ListEmpty
+					retry={companies.isError ? () => void companies.refetch() : undefined}
 					query={query}
-					noun="companies"
+					noun="customers"
 					archived={input.archived}
 					blank={{
 						title: "No customers yet",
-						description: "Add a company or import a CSV to start the pipeline.",
+						description: integrated
+							? "Customers appear here when your team adds them."
+							: "Add a company or import a CSV to start the pipeline.",
 					}}
 				/>
 			}

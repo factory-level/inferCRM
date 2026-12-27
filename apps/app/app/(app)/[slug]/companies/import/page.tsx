@@ -1,3 +1,4 @@
+import { env } from "@crm/auth/env";
 import {
 	PageShell,
 	PageShellContent,
@@ -9,6 +10,7 @@ import {
 } from "@crm/ui/components/page-shell";
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { WorkspaceUnavailable } from "@/components/workspace-unavailable";
 import { workspaceUrl } from "@/lib/workspace-url";
 import { ImportWizard } from "./import-wizard";
 
@@ -19,6 +21,7 @@ export const metadata: Metadata = {
 export default function ImportCompaniesPage({
 	params,
 }: PageProps<"/[slug]/companies/import">) {
+	if (env.inferops) return <WorkspaceUnavailable title="Import customers" />;
 	return (
 		<PageShell>
 			<PageShellHeader>

@@ -34,6 +34,14 @@ export function RecordSheetHost() {
 					size="record"
 					showCloseButton={false}
 					tabIndex={-1}
+					onEscapeKeyDown={(event) => {
+						if (
+							event.target instanceof HTMLElement &&
+							event.target.hasAttribute("data-inline-editor")
+						) {
+							event.preventDefault();
+						}
+					}}
 					onOpenAutoFocus={(event) => {
 						event.preventDefault();
 						focusRecordTitle(content.current);

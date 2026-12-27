@@ -13,7 +13,7 @@ export function OverviewGreetingFallback() {
 		<>
 			<PageShellTitle>Welcome back</PageShellTitle>
 			<PageShellDescription>
-				What you have closed, what is still in play, and what needs you today.
+				Your deals and recent activity
 			</PageShellDescription>
 		</>
 	);
@@ -30,8 +30,8 @@ export function OverviewGreeting() {
 			<PageShellTitle>Welcome back</PageShellTitle>
 			<PageShellDescription>
 				{scope === "me"
-					? "What you have closed, what is still in play, and what needs you today."
-					: "What the team has closed, what is still in play, and what needs you today."}
+					? "Your deals and recent activity"
+					: "Deals and activity across your team"}
 			</PageShellDescription>
 		</>
 	);

@@ -51,6 +51,7 @@ const nextConfig: NextConfig = {
 };
 
 if (process.env.NODE_ENV === "development" && instance) {
+	nextConfig.devIndicators = false;
 	nextConfig.distDir = `.next/instances/${instance}`;
 }
 

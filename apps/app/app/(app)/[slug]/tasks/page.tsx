@@ -1,3 +1,4 @@
+import { env } from "@crm/auth/env";
 import {
 	PageShell,
 	PageShellContent,
@@ -9,6 +10,7 @@ import {
 } from "@crm/ui/components/page-shell";
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { WorkspaceUnavailable } from "@/components/workspace-unavailable";
 import { requireSession } from "@/lib/session";
 import { HydrateClient } from "@/lib/trpc/hydrate";
 import { getServerQueryClient, getServerTrpc } from "@/lib/trpc/server";
@@ -20,6 +22,7 @@ export const metadata: Metadata = { title: "Tasks" };
 export default function TasksPage({
 	searchParams,
 }: PageProps<"/[slug]/tasks">) {
+	if (env.inferops) return <WorkspaceUnavailable title="Tasks" />;
 	return (
 		<PageShell className="min-h-0">
 			<PageShellHeader>

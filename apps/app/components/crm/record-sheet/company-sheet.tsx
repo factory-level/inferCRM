@@ -52,6 +52,7 @@ import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
 import type { RouterOutputs } from "@/lib/trpc/types";
 import { useAgentEnabled } from "@/lib/use-agent-enabled";
+import { useIntegratedWorkspace } from "@/lib/workspace-mode";
 import {
 	CustomerContactSections,
 	customerContactCount,
@@ -98,8 +99,17 @@ function companyConsequence(company: Company): string {
 }
 
 const DEAL_COLUMNS = [
-	{ id: "deal", header: "Deal", width: "w-[32%]", className: "pl-0" },
-	{ id: "stage", header: "Stage", width: "w-[24%]" },
+	{
+		id: "deal",
+		header: "Deal",
+		width: "w-[32%] @max-md/simple-table:w-[56cqw]",
+		className: "pl-0",
+	},
+	{
+		id: "stage",
+		header: "Stage",
+		width: "w-[24%] @max-md/simple-table:w-[44cqw]",
+	},
 	{
 		id: "amount",
 		header: "Amount",
@@ -107,11 +117,16 @@ const DEAL_COLUMNS = [
 		align: "right" as const,
 	},
 	{ id: "close-date", header: "Close date", width: "w-[14%]" },
-	{ id: "owner", header: "Owner", width: "w-[14%]" },
+	{
+		id: "owner",
+		header: "Owner",
+		width: "w-[14%] @max-md/simple-table:w-auto",
+	},
 ];
 
 export function CompanySheet({ companyId }: { companyId: string }) {
 	const agentOn = useAgentEnabled();
+	const integrated = useIntegratedWorkspace();
 	const trpc = useTRPC();
 	const {
 		tab,
@@ -217,7 +232,13 @@ export function CompanySheet({ companyId }: { companyId: string }) {
 			<RecordSheetFrame
 				kind="company"
 				loading={query.isPending}
-				error={query.error?.message ?? null}
+				error={query.isError}
+				unavailable={
+					query.error?.data?.code === "NOT_FOUND" ||
+					query.error?.data?.code === "FORBIDDEN"
+				}
+				retrying={query.isFetching}
+				onRetry={() => void query.refetch()}
 				title={company?.name ?? "Customer"}
 				media={
 					company ? (
@@ -242,7 +263,7 @@ export function CompanySheet({ companyId }: { companyId: string }) {
 								}
 								parts={[location, company.industry]}
 							/>
-							{company.enrichmentStatus !== "COMPLETE" ? (
+							{!integrated && company.enrichmentStatus !== "COMPLETE" ? (
 								<EnrichmentIndicator
 									status={company.enrichmentStatus}
 									queued={company.queued}
@@ -255,10 +276,12 @@ export function CompanySheet({ companyId }: { companyId: string }) {
 				actions={
 					company ? (
 						<>
-							<EnrichmentActions
-								companyId={company.id}
-								hasDomain={company.domain !== null}
-							/>
+							{!integrated ? (
+								<EnrichmentActions
+									companyId={company.id}
+									hasDomain={company.domain !== null}
+								/>
+							) : null}
 							<RecordActions
 								record={{ kind: "company", id: company.id }}
 								name={company.name}
@@ -286,11 +309,11 @@ function CompanyOverview({ company }: { company: Company }) {
 	} = company.openPipeline;
 	return (
 		<>
-			<RecordSection label="Open pipeline">
+			<RecordSection label="Open pipeline value">
 				<RecordFigure
 					value={
 						openValueCents === null
-							? "None yet"
+							? "No total yet"
 							: formatMoney(openValueCents, company.reportingCurrency)
 					}
 				>
@@ -505,7 +528,7 @@ function CompanyContacts({
 		<>
 			{form}
 			<CustomerContactSections customer={company} />
-			<div className="flex gap-2 pt-2">
+			<div className="flex flex-wrap gap-2 pt-2">
 				<Button
 					variant="ghost"
 					size="sm"
@@ -569,7 +592,11 @@ function CompanyDeals({
 	return (
 		<>
 			{form}
-			<SimpleTable variant="panel" columns={DEAL_COLUMNS}>
+			<SimpleTable
+				variant="panel"
+				scrollLabel="Related deals"
+				columns={DEAL_COLUMNS}
+			>
 				{company.deals.map((deal) => (
 					<SimpleTableRow
 						key={deal.id}

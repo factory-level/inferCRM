@@ -52,7 +52,12 @@ export function CustomerAppSwitcher({ apps }: { apps: CustomerApps }) {
 			<Tooltip>
 				<TooltipTrigger asChild>
 					<DialogTrigger asChild>
-						<Button variant="ghost" disabled={!hydrated} aria-label="Apps">
+						<Button
+							variant="ghost"
+							className="max-md:h-11 max-md:w-10 max-md:px-0"
+							disabled={!hydrated}
+							aria-label="Apps"
+						>
 							<LayoutGridIcon />
 							<span className="hidden md:inline">Apps</span>
 						</Button>
@@ -60,7 +65,7 @@ export function CustomerAppSwitcher({ apps }: { apps: CustomerApps }) {
 				</TooltipTrigger>
 				<TooltipContent>Apps</TooltipContent>
 			</Tooltip>
-			<DialogContent className="sm:max-w-[440px]">
+			<DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[440px] [@media(max-height:390px)]:gap-2 [@media(max-height:390px)]:p-4">
 				<DialogHeader className="flex-row items-center gap-3 text-left">
 					<Image
 						unoptimized
@@ -80,13 +85,19 @@ export function CustomerAppSwitcher({ apps }: { apps: CustomerApps }) {
 						<a
 							key={app.name}
 							href={app.href}
-							className="flex items-center gap-3 rounded-md p-3 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+							className="flex items-center gap-3 rounded-md p-3 text-left [@media(max-height:390px)]:py-1.5 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
 						>
 							<Image
 								unoptimized
-								src="/inferlab-animated.svg"
-								width={28}
-								height={28}
+								src={
+									app.name === "Work"
+										? "/apps/work.svg"
+										: app.name === "OS"
+											? "/apps/os.svg"
+											: "/inferlab-animated.svg"
+								}
+								width={40}
+								height={40}
 								alt=""
 								className="rounded-md"
 							/>

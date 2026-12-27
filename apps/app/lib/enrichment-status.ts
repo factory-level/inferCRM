@@ -11,7 +11,7 @@ const PRESENTATION: EnrichmentPresentation = {
 	RUNNING: { label: "Researching", tone: "info", busy: true },
 	COMPLETE: { label: "Enriched", tone: "success" },
 	FAILED: { label: "Enrichment failed", tone: "error" },
-	SKIPPED: { label: "Nothing found", tone: "neutral" },
+	SKIPPED: { label: "Not enriched", tone: "neutral" },
 };
 
 const QUEUED = { label: "Queued", tone: "neutral" as StatusTone, busy: false };

@@ -8,6 +8,7 @@ import {
 } from "@/components/detail-sheet";
 import { LocalRelativeTime } from "@/components/local-date-time";
 import { useTRPC } from "@/lib/trpc/client";
+import { useIntegratedWorkspace } from "@/lib/workspace-mode";
 
 type Touch = {
 	source: string;
@@ -24,24 +25,25 @@ export function WebsiteActivity({
 	contactId?: string;
 }) {
 	const trpc = useTRPC();
+	const integrated = useIntegratedWorkspace();
 
 	const company = useQuery({
 		...trpc.tracking.companyActivity.queryOptions({
 			companyId: companyId ?? "",
 		}),
-		enabled: Boolean(companyId),
+		enabled: !integrated && Boolean(companyId),
 	});
 
 	const contact = useQuery({
 		...trpc.tracking.contactActivity.queryOptions({
 			contactId: contactId ?? "",
 		}),
-		enabled: Boolean(contactId) && !companyId,
+		enabled: !integrated && Boolean(contactId) && !companyId,
 	});
 
 	const activity = companyId ? company.data : contact.data;
 
-	if (!activity?.identified) return null;
+	if (integrated || !activity?.identified) return null;
 	if (activity.pages.length === 0 && !activity.firstTouch) return null;
 
 	const topPage = activity.pages[0];

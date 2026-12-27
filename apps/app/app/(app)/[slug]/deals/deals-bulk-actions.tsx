@@ -38,6 +38,7 @@ import {
 } from "@/lib/deal-stage";
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
+import { useIntegratedWorkspace } from "@/lib/workspace-mode";
 
 function deals(count: number): string {
 	return formatCount(count, "deal");
@@ -52,6 +53,7 @@ export function DealsBulkActions({
 	onDone: () => void;
 	archived: boolean;
 }) {
+	const integrated = useIntegratedWorkspace();
 	const trpc = useTRPC();
 	const cache = useCrmCache();
 	const users = useQuery(trpc.users.list.queryOptions());
@@ -133,15 +135,20 @@ export function DealsBulkActions({
 							Restore
 						</DropdownMenuItem>
 					</DropdownMenuGroup>
-					<DropdownMenuSeparator />
-					<DropdownMenuGroup>
-						<DropdownMenuItem
-							variant="destructive"
-							onSelect={() => setConfirming(true)}
-						>
-							Delete forever
-						</DropdownMenuItem>
-					</DropdownMenuGroup>
+					{!integrated ? (
+						<>
+							{" "}
+							<DropdownMenuSeparator />
+							<DropdownMenuGroup>
+								<DropdownMenuItem
+									variant="destructive"
+									onSelect={() => setConfirming(true)}
+								>
+									Delete forever
+								</DropdownMenuItem>
+							</DropdownMenuGroup>
+						</>
+					) : null}
 				</BulkActionsMenu>
 
 				<BulkDeleteDialog

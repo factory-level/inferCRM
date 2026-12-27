@@ -1,3 +1,4 @@
+import { env } from "@crm/auth/env";
 import {
 	PageShell,
 	PageShellContent,
@@ -10,6 +11,7 @@ import {
 import { SettingsColumn } from "@crm/ui/components/settings-card";
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { WorkspaceUnavailable } from "@/components/workspace-unavailable";
 import { requireSession } from "@/lib/session";
 import { HydrateClient } from "@/lib/trpc/hydrate";
 import { getServerQueryClient, getServerTrpc } from "@/lib/trpc/server";
@@ -20,6 +22,8 @@ export const metadata: Metadata = {
 };
 
 export default function TrackingSettingsPage() {
+	if (env.inferops)
+		return <WorkspaceUnavailable title="Tracking & Analytics" />;
 	return (
 		<PageShell width="narrow">
 			<PageShellHeader>

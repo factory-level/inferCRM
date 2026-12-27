@@ -72,16 +72,16 @@ function StatCard({
 	return (
 		<div
 			data-slot="stat-card"
-			className={cn("flex min-w-0 flex-col gap-1 p-4 md:p-6", className)}
+			className={cn("flex min-w-0 flex-col gap-1 p-3 @xl/stats:p-5", className)}
 			{...props}
 		>
 			{label != null ? (
-				<span className="truncate text-13 text-muted-foreground">
+				<span className="text-pretty text-13 text-muted-foreground">
 					{label}
 				</span>
 			) : null}
 			<div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-				<span className="font-semibold text-2xl tracking-tight tabular-nums">
+				<span className="max-w-full font-semibold text-xl @xl/stats:text-2xl tracking-tight tabular-nums wrap-anywhere">
 					{value}
 				</span>
 				{delta ? <StatDeltaText delta={delta} /> : null}

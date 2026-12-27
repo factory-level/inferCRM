@@ -14,7 +14,7 @@ const MobileNavContext = createContext<MobileNavContextValue | null>(null);
 export function MobileNavProvider({ children }: { children: React.ReactNode }) {
 	const [open, setOpen] = useState(false);
 	useMountEffect(() => {
-		const desktop = window.matchMedia(LAYOUT.desktopMediaQuery);
+		const desktop = window.matchMedia(LAYOUT.sidebarMediaQuery);
 		const closeOnDesktop = () => {
 			if (desktop.matches) setOpen(false);
 		};

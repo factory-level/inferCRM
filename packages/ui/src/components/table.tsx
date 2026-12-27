@@ -6,16 +6,26 @@ import type * as React from "react";
 function Table({
 	className,
 	containerClassName,
+	scrollLabel,
 	overlay,
 	...props
 }: React.ComponentProps<"table"> & {
 	containerClassName?: string;
+	scrollLabel?: string;
 	overlay?: React.ReactNode;
 }) {
 	return (
 		<div
 			data-slot="table-container"
-			className={cn("relative w-full overflow-x-auto", containerClassName)}
+			role={scrollLabel ? "region" : undefined}
+			aria-label={scrollLabel}
+			tabIndex={scrollLabel ? 0 : undefined}
+			className={cn(
+				"relative w-full overflow-x-auto",
+				scrollLabel &&
+					"outline-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+				containerClassName,
+			)}
 		>
 			<table
 				data-slot="table"

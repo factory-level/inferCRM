@@ -23,7 +23,7 @@ import { Textarea } from "@crm/ui/components/textarea";
 import { useMutation } from "@tanstack/react-query";
 import { ChevronDownIcon } from "lucide-react";
 import { parseAsString, useQueryStates } from "nuqs";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
 	type DealStage,
@@ -67,10 +67,36 @@ export function DealStageMenu({
 	const [, setCloseParams] = useQueryStates(closeReasonParams);
 	const setStage = useStageMutation();
 	const options = useStageOptions();
+	const trigger = useRef<HTMLButtonElement>(null);
+	const [open, setOpen] = useState(false);
+	const [portalContainer, setPortalContainer] = useState<HTMLElement | null>(
+		null,
+	);
+
+	function changeOpen(next: boolean) {
+		if (next) {
+			setPortalContainer(
+				trigger.current?.closest<HTMLElement>(
+					'dialog, [role="dialog"], main',
+				) ?? null,
+			);
+		}
+		setOpen(next);
+	}
 
 	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger asChild>
+		<DropdownMenu open={open} onOpenChange={changeOpen}>
+			<DropdownMenuTrigger
+				ref={trigger}
+				asChild
+				onPointerDown={(event) => {
+					if (event.pointerType === "touch") event.preventDefault();
+				}}
+				onPointerUp={(event) => {
+					if (event.pointerType === "touch" && event.isPrimary)
+						changeOpen(true);
+				}}
+			>
 				{variant === "control" ? (
 					<Button
 						variant="outline"
@@ -93,6 +119,7 @@ export function DealStageMenu({
 				)}
 			</DropdownMenuTrigger>
 			<DropdownMenuContent
+				portalContainer={portalContainer}
 				align={variant === "control" ? "end" : "start"}
 				className="min-w-52"
 				onClick={(event) => event.stopPropagation()}

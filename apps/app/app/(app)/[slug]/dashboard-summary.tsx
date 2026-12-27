@@ -10,7 +10,18 @@ import {
 	CardTitle,
 } from "@crm/ui/components/card";
 import { Checkbox } from "@crm/ui/components/checkbox";
-import { DashboardPanel } from "@crm/ui/components/dashboard";
+import {
+	DashboardIntro,
+	DashboardLinks,
+	DashboardPanel,
+	DashboardReport,
+} from "@crm/ui/components/dashboard";
+import {
+	Empty,
+	EmptyDescription,
+	EmptyHeader,
+	EmptyTitle,
+} from "@crm/ui/components/empty";
 import { EmptyCellValue } from "@crm/ui/components/empty-cell";
 import {
 	EntityLogo,
@@ -27,6 +38,14 @@ import { TableCell } from "@crm/ui/components/table";
 import { ValueMeter } from "@crm/ui/components/value-meter";
 import { formatCount, formatMoneyCompact } from "@crm/ui/lib/format";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import {
+	ArrowRightIcon,
+	Building2Icon,
+	ChevronRightIcon,
+	HandshakeIcon,
+	UsersIcon,
+} from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 import { useQueryState } from "nuqs";
 import type { ReactNode } from "react";
@@ -41,6 +60,7 @@ import { SEARCH_PARAM } from "@/lib/search-param-keys";
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
 import { useWorkspaceUrl } from "@/lib/use-workspace-url";
+import { useIntegratedWorkspace } from "@/lib/workspace-mode";
 import { overviewParsers } from "./overview-search-params";
 import { SalesDashboard } from "./sales-dashboard";
 
@@ -100,15 +120,13 @@ export function DashboardSummary() {
 	const openRecord = useOpenRecord();
 	const workspaceUrl = useWorkspaceUrl();
 
-	const [scope] = useQueryState(
+	const integrated = useIntegratedWorkspace();
+	const [scope, setScope] = useQueryState(
 		SEARCH_PARAM.overview.scope,
 		overviewParsers[SEARCH_PARAM.overview.scope],
 	);
 
-	const summaryQuery = useQuery({
-		...trpc.dashboard.summary.queryOptions({ scope }),
-		placeholderData: (previous) => previous,
-	});
+	const summaryQuery = useQuery(trpc.dashboard.summary.queryOptions({ scope }));
 
 	const complete = useMutation(
 		trpc.activities.complete.mutationOptions({
@@ -119,6 +137,25 @@ export function DashboardSummary() {
 
 	const summary = summaryQuery.data;
 
+	if (summaryQuery.isError || (summary && summary.scope !== scope)) {
+		return (
+			<Empty role="alert">
+				<EmptyHeader>
+					<EmptyTitle>Couldn’t load this overview</EmptyTitle>
+					<EmptyDescription>
+						Check your connection and access to this workspace.
+					</EmptyDescription>
+				</EmptyHeader>
+				<Button
+					disabled={summaryQuery.isFetching}
+					onClick={() => void summaryQuery.refetch()}
+				>
+					Try again
+				</Button>
+			</Empty>
+		);
+	}
+
 	if (!summary) {
 		return <PageShellLoading shape="dashboard" />;
 	}
@@ -128,174 +165,267 @@ export function DashboardSummary() {
 	const mine = scope === "me";
 	const largestOpenCents = biggestOpen[0]?.baseAmountCents ?? 0;
 
+	const { pipeline, unconverted, performance, trend } = summary;
+	const total = pipeline.totalDeals;
+	const emptyMine = mine && total === 0;
+	const firstDeal = biggestOpen.at(0);
+	const noFigures =
+		!trend.some(({ created, won }) => created > 0 || won > 0) &&
+		pipeline.totalCents === 0 &&
+		performance.wins === 0 &&
+		performance.losses === 0 &&
+		unconverted.count === 0;
+	const showTasks = !integrated || overdueTasks.length > 0;
 	return (
-		<div className="flex flex-col gap-6">
-			<SalesDashboard summary={summary} />
+		<div className="flex min-w-0 flex-col gap-6">
+			<DashboardIntro
+				eyebrow={mine ? "My pipeline" : "Team pipeline"}
+				title={total === 0 ? "No open deals" : formatCount(total, "open deal")}
+				description={
+					emptyMine
+						? "See all open deals across your team."
+						: total === 0
+							? "Open a customer to start a deal."
+							: firstDeal
+								? `${firstDeal.name} · ${firstDeal.company.name}`
+								: "Check deal stages and customer details."
+				}
+				action={
+					emptyMine ? (
+						<Button size="lg" onClick={() => void setScope("everyone")}>
+							View team pipeline
+							<ArrowRightIcon aria-hidden />
+						</Button>
+					) : firstDeal ? (
+						<Button
+							size="lg"
+							onClick={() =>
+								openRecord(
+									{ kind: "deal", id: firstDeal.id },
+									biggestOpen.map((deal) => ({ kind: "deal", id: deal.id })),
+								)
+							}
+						>
+							Review deal
+							<ArrowRightIcon aria-hidden />
+						</Button>
+					) : (
+						<Button size="lg" asChild>
+							<Link href={workspaceUrl(total > 0 ? "/deals" : "/companies")}>
+								{total > 0 ? "View deals" : "Find a customer"}
+								<ArrowRightIcon aria-hidden />
+							</Link>
+						</Button>
+					)
+				}
+				illustration={
+					<Image
+						src="/apps/market.svg"
+						alt=""
+						width={1000}
+						height={420}
+						unoptimized
+						loading="eager"
+					/>
+				}
+			/>
+			<DashboardLinks>
+				<Link href={workspaceUrl("/companies")}>
+					<Building2Icon aria-hidden />
+					Customers
+					<ChevronRightIcon aria-hidden />
+				</Link>
+				<Link href={workspaceUrl("/contacts")}>
+					<UsersIcon aria-hidden />
+					Contacts
+					<ChevronRightIcon aria-hidden />
+				</Link>
+				<Link href={workspaceUrl("/deals")}>
+					<HandshakeIcon aria-hidden />
+					Deals
+					<ChevronRightIcon aria-hidden />
+				</Link>
+			</DashboardLinks>
+			{!noFigures ? <SalesDashboard summary={summary} /> : null}
+			{biggestOpen.length > 0 || showTasks ? (
+				<div
+					className={
+						biggestOpen.length && showTasks
+							? "grid gap-6 @3xl/page-content:grid-cols-2"
+							: "grid gap-6"
+					}
+				>
+					{biggestOpen.length > 0 ? (
+						<Card className="min-w-0">
+							<CardHeader>
+								<CardTitle>Deals in progress</CardTitle>
+								<CardDescription>
+									Largest deals and time in the current stage
+								</CardDescription>
+							</CardHeader>
+							<DashboardPanel>
+								<SimpleTable
+									variant="panel"
+									surface="card"
+									columns={OPEN_COLUMNS}
+								>
+									{biggestOpen.map((deal) => (
+										<SimpleTableRow
+											key={deal.id}
+											clickable
+											onClick={() =>
+												openRecord(
+													{ kind: "deal", id: deal.id },
+													biggestOpen.map((entry) => ({
+														kind: "deal",
+														id: entry.id,
+													})),
+												)
+											}
+										>
+											<TableCell className={CELL}>
+												<DealCell
+													name={deal.name}
+													company={deal.company}
+													meta={
+														<LocalRelativeTime date={deal.stageChangedAt} />
+													}
+												/>
+											</TableCell>
+											<TableCell className={`${CELL} ${STAGE_CELL}`}>
+												<DealStageIndicator stage={deal.stage} />
+											</TableCell>
+											<TableCell className={`${CELL} ${SHARE_CELL}`}>
+												<ValueMeter
+													share={
+														largestOpenCents > 0
+															? ((deal.baseAmountCents ?? 0) /
+																	largestOpenCents) *
+																100
+															: 0
+													}
+													color={dealStageChartColor(deal.stage)}
+												/>
+											</TableCell>
+											<TableCell className={`${CELL} text-right tabular-nums`}>
+												{deal.amountCents === null ? (
+													<EmptyCellValue />
+												) : (
+													formatMoneyCompact(deal.amountCents, deal.currency)
+												)}
+											</TableCell>
+										</SimpleTableRow>
+									))}
+								</SimpleTable>
+							</DashboardPanel>
+						</Card>
+					) : null}
 
-			<div className="grid gap-6 @3xl/page-content:grid-cols-2">
-				<Card className="min-w-0">
-					<CardHeader>
-						<CardTitle>Deals in progress</CardTitle>
-						<CardDescription>
-							The largest open deals, and how long each has sat in its stage
-						</CardDescription>
-						<CardAction>
-							<Button asChild variant="outline" size="sm">
-								<Link href={workspaceUrl("/deals")}>Open deals</Link>
-							</Button>
-						</CardAction>
-					</CardHeader>
-					<DashboardPanel>
-						{biggestOpen.length === 0 ? (
-							<CardPanelEmpty>
-								Nothing open. Time to fill the pipeline.
-							</CardPanelEmpty>
-						) : (
-							<SimpleTable
-								variant="panel"
-								surface="card"
-								columns={OPEN_COLUMNS}
-							>
-								{biggestOpen.map((deal) => (
-									<SimpleTableRow
-										key={deal.id}
-										clickable
-										onClick={() =>
-											openRecord(
-												{ kind: "deal", id: deal.id },
-												biggestOpen.map((entry) => ({
-													kind: "deal",
-													id: entry.id,
-												})),
-											)
-										}
+					{showTasks ? (
+						<Card className="min-w-0">
+							<CardHeader>
+								<CardTitle>Overdue tasks</CardTitle>
+								<CardDescription>
+									{overdueTasks.length === 0
+										? "All scheduled tasks are on time."
+										: `${formatCount(overdueTasks.length, "task")} past due`}
+								</CardDescription>
+								{!integrated ? (
+									<CardAction>
+										<Button asChild variant="outline" size="sm">
+											<Link href={workspaceUrl("/tasks")}>Open tasks</Link>
+										</Button>
+									</CardAction>
+								) : null}
+							</CardHeader>
+							<DashboardPanel>
+								{overdueTasks.length === 0 ? (
+									<CardPanelEmpty>No overdue tasks</CardPanelEmpty>
+								) : (
+									<SimpleTable
+										variant="panel"
+										surface="card"
+										columns={integrated ? TASK_COLUMNS.slice(1) : TASK_COLUMNS}
 									>
-										<TableCell className={CELL}>
-											<DealCell
-												name={deal.name}
-												company={deal.company}
-												meta={<LocalRelativeTime date={deal.stageChangedAt} />}
-											/>
-										</TableCell>
-										<TableCell className={`${CELL} ${STAGE_CELL}`}>
-											<DealStageIndicator stage={deal.stage} />
-										</TableCell>
-										<TableCell className={`${CELL} ${SHARE_CELL}`}>
-											<ValueMeter
-												share={
-													largestOpenCents > 0
-														? ((deal.baseAmountCents ?? 0) / largestOpenCents) *
-															100
-														: 0
-												}
-												color={dealStageChartColor(deal.stage)}
-											/>
-										</TableCell>
-										<TableCell className={`${CELL} text-right tabular-nums`}>
-											{deal.amountCents === null ? (
-												<EmptyCellValue />
-											) : (
-												formatMoneyCompact(deal.amountCents, deal.currency)
-											)}
-										</TableCell>
-									</SimpleTableRow>
-								))}
-							</SimpleTable>
-						)}
-					</DashboardPanel>
-				</Card>
-
-				<Card className="min-w-0">
-					<CardHeader>
-						<CardTitle>Overdue tasks</CardTitle>
-						<CardDescription>
-							{overdueTasks.length === 0
-								? "Every task you have logged is either done or still to come"
-								: `${formatCount(overdueTasks.length, "task")} past due`}
-						</CardDescription>
-						<CardAction>
-							<Button asChild variant="outline" size="sm">
-								<Link href={workspaceUrl("/tasks")}>Open tasks</Link>
-							</Button>
-						</CardAction>
-					</CardHeader>
-					<DashboardPanel>
-						{overdueTasks.length === 0 ? (
-							<CardPanelEmpty>Nothing overdue. Good.</CardPanelEmpty>
-						) : (
-							<SimpleTable
-								variant="panel"
-								surface="card"
-								columns={TASK_COLUMNS}
-							>
-								{overdueTasks.map((task) => (
-									<SimpleTableRow key={task.id}>
-										<TableCell className={CELL}>
-											<Checkbox
-												checked={false}
-												disabled={complete.isPending}
-												aria-label="Mark as done"
-												onCheckedChange={() =>
-													complete.mutate({ id: task.id, completed: true })
-												}
-											/>
-										</TableCell>
-										<TableCell className={CELL}>
-											<span className="flex min-w-0 flex-col">
-												<span className="truncate">{task.subject}</span>
-												<span className="flex min-w-0 text-muted-foreground">
-													{task.deal ? (
-														<RecordLink kind="deal" id={task.deal.id}>
-															{task.deal.name}
-														</RecordLink>
-													) : task.company ? (
-														<RecordLink kind="company" id={task.company.id}>
-															{task.company.name}
-														</RecordLink>
-													) : null}
-												</span>
-											</span>
-										</TableCell>
-										<TableCell className={`${CELL} text-right`}>
-											<StatusIndicator
-												tone="error"
-												label={
-													task.dueAt ? (
-														<LocalRelativeTime date={task.dueAt} />
-													) : (
-														"No due date"
-													)
-												}
-											/>
-										</TableCell>
-									</SimpleTableRow>
-								))}
-							</SimpleTable>
-						)}
-					</DashboardPanel>
-				</Card>
-			</div>
+										{overdueTasks.map((task) => (
+											<SimpleTableRow key={task.id}>
+												{!integrated ? (
+													<TableCell className={CELL}>
+														<Checkbox
+															checked={false}
+															disabled={complete.isPending}
+															aria-label="Mark as done"
+															onCheckedChange={() =>
+																complete.mutate({
+																	id: task.id,
+																	completed: true,
+																})
+															}
+														/>
+													</TableCell>
+												) : null}
+												<TableCell className={CELL}>
+													<span className="flex min-w-0 flex-col">
+														<span className="truncate">{task.subject}</span>
+														<span className="flex min-w-0 text-muted-foreground">
+															{task.deal ? (
+																<RecordLink kind="deal" id={task.deal.id}>
+																	{task.deal.name}
+																</RecordLink>
+															) : task.company ? (
+																<RecordLink kind="company" id={task.company.id}>
+																	{task.company.name}
+																</RecordLink>
+															) : null}
+														</span>
+													</span>
+												</TableCell>
+												<TableCell className={`${CELL} text-right`}>
+													<StatusIndicator
+														tone="error"
+														label={
+															task.dueAt ? (
+																<LocalRelativeTime date={task.dueAt} />
+															) : (
+																"No due date"
+															)
+														}
+													/>
+												</TableCell>
+											</SimpleTableRow>
+										))}
+									</SimpleTable>
+								)}
+							</DashboardPanel>
+						</Card>
+					) : null}
+				</div>
+			) : null}
+			{noFigures ? (
+				<DashboardReport>
+					<SalesDashboard summary={summary} />
+				</DashboardReport>
+			) : null}
 
 			<Card className="min-w-0">
 				<CardHeader>
 					<CardTitle>
 						{mine ? "Your recent activity" : "Recent activity"}
 					</CardTitle>
-					<CardDescription>
-						{mine
-							? "Every note, task and stage change you have logged"
-							: "Every note, task and stage change across the workspace"}
-					</CardDescription>
-					<CardAction>
-						<Button asChild variant="outline" size="sm">
-							<Link href={workspaceUrl("/companies")}>All companies</Link>
-						</Button>
-					</CardAction>
-				</CardHeader>
-				<DashboardPanel>
 					{recentActivity.length === 0 ? (
-						<CardPanelEmpty>Nothing has happened yet.</CardPanelEmpty>
+						<CardDescription alwaysVisible>
+							No recent notes, tasks or stage changes.
+						</CardDescription>
 					) : (
+						<CardDescription>
+							{mine
+								? "Notes, tasks and stage changes you logged"
+								: "Notes, tasks and stage changes across the workspace"}
+						</CardDescription>
+					)}
+				</CardHeader>
+				{recentActivity.length > 0 ? (
+					<DashboardPanel>
 						<SimpleTable
 							variant="panel"
 							surface="card"
@@ -339,8 +469,8 @@ export function DashboardSummary() {
 								</SimpleTableRow>
 							))}
 						</SimpleTable>
-					)}
-				</DashboardPanel>
+					</DashboardPanel>
+				) : null}
 			</Card>
 		</div>
 	);

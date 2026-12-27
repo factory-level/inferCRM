@@ -27,6 +27,7 @@ import type { FieldEntity } from "@/components/crm/fields/fields-entity";
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
 import type { RouterOutputs } from "@/lib/trpc/types";
+import { useIntegratedWorkspace } from "@/lib/workspace-mode";
 import type { TableQuery } from "./use-table-query";
 
 type SavedView = RouterOutputs["savedViews"]["list"][number];
@@ -44,6 +45,7 @@ export function SavedViewsMenu({
 	entity: FieldEntity;
 	table: Pick<TableQuery<string, string>, "currentView" | "applyView">;
 }) {
+	const integrated = useIntegratedWorkspace();
 	const trpc = useTRPC();
 	const cache = useCrmCache();
 	const views = useQuery(trpc.savedViews.list.queryOptions({ entity }));
@@ -82,6 +84,7 @@ export function SavedViewsMenu({
 	);
 
 	const list = views.data ?? [];
+	if (integrated && list.length === 0) return null;
 	const mine = list.filter((view) => view.mine);
 	const shared_ = list.filter((view) => !view.mine);
 
@@ -99,17 +102,21 @@ export function SavedViewsMenu({
 					</Button>
 				</DropdownMenuTrigger>
 				<DropdownMenuContent align="end" className="min-w-56">
-					<DropdownMenuItem onSelect={() => setDialogOpen(true)}>
-						Save current view…
-					</DropdownMenuItem>
-					{list.length > 0 && <DropdownMenuSeparator />}
+					{!integrated ? (
+						<DropdownMenuItem onSelect={() => setDialogOpen(true)}>
+							Save current view…
+						</DropdownMenuItem>
+					) : null}
+					{!integrated && list.length > 0 && <DropdownMenuSeparator />}
 					{mine.length > 0 && <DropdownMenuLabel>My views</DropdownMenuLabel>}
 					{mine.map((view) => (
 						<ViewItem
 							key={view.id}
 							view={view}
 							onApply={() => table.applyView(view.filters)}
-							onDelete={() => remove.mutate({ id: view.id })}
+							onDelete={
+								integrated ? undefined : () => remove.mutate({ id: view.id })
+							}
 						/>
 					))}
 					{shared_.length > 0 && (
@@ -186,21 +193,23 @@ function ViewItem({
 }: {
 	view: SavedView;
 	onApply: () => void;
-	onDelete: () => void;
+	onDelete?: () => void;
 }) {
 	return (
 		<div className="flex items-center gap-1">
 			<DropdownMenuItem className="min-w-0 flex-1" onSelect={onApply}>
 				<span className="truncate">{view.name}</span>
 			</DropdownMenuItem>
-			<DropdownMenuItem
-				variant="destructive"
-				className="shrink-0"
-				onSelect={onDelete}
-			>
-				<XIcon />
-				<span className="sr-only">Delete {view.name}</span>
-			</DropdownMenuItem>
+			{onDelete ? (
+				<DropdownMenuItem
+					variant="destructive"
+					className="shrink-0"
+					onSelect={onDelete}
+				>
+					<XIcon />
+					<span className="sr-only">Delete {view.name}</span>
+				</DropdownMenuItem>
+			) : null}
 		</div>
 	);
 }

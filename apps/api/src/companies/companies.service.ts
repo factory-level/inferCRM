@@ -79,6 +79,8 @@ const SORTABLE: OrderByColumns<Prisma.CompanyOrderByWithRelationInput> = {
 	archivedAt: (dir) => ({ archivedAt: { sort: dir, nulls: "last" } }),
 };
 
+const ACTIVE_OPEN_DEALS = { ...OPEN_STAGE_WHERE, archivedAt: null } as const;
+
 @Injectable()
 export class CompaniesService {
 	private readonly logger = new Logger(CompaniesService.name);
@@ -121,8 +123,8 @@ export class CompaniesService {
 					owner: { select: OWNER_SELECT },
 					_count: {
 						select: {
-							customerOf: true,
-							deals: { where: OPEN_STAGE_WHERE },
+							customerOf: { where: { contact: { archivedAt: null } } },
+							deals: { where: ACTIVE_OPEN_DEALS },
 						},
 					},
 					lastActivityAt: true,
@@ -229,6 +231,7 @@ export class CompaniesService {
 				lastActivityAt: true,
 				owner: { select: OWNER_SELECT },
 				primaryContact: {
+					where: { archivedAt: null },
 					select: {
 						id: true,
 						firstName: true,
@@ -239,6 +242,7 @@ export class CompaniesService {
 					},
 				},
 				contacts: {
+					where: { archivedAt: null },
 					orderBy: [{ lastName: "asc" }, { firstName: "asc" }],
 					select: {
 						id: true,
@@ -251,6 +255,7 @@ export class CompaniesService {
 					},
 				},
 				deals: {
+					where: { archivedAt: null },
 					orderBy: [
 						{ stage: { pipeline: { position: "asc" } } },
 						{ stage: { position: "asc" } },
@@ -277,8 +282,7 @@ export class CompaniesService {
 
 		const openWhere: Prisma.DealWhereInput = {
 			companyId: id,
-			archivedAt: null,
-			...OPEN_STAGE_WHERE,
+			...ACTIVE_OPEN_DEALS,
 		};
 		const [openDeals, openValue, unconverted] = await Promise.all([
 			this.db.deal.aggregate({

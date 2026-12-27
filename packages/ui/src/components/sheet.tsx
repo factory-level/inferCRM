@@ -19,7 +19,7 @@ const sheetContentVariants = cva(
 				"2xl":
 					"data-[side=left]:sm:max-w-5xl data-[side=right]:sm:max-w-5xl data-[side=left]:lg:w-[68vw] data-[side=right]:lg:w-[68vw]",
 				record:
-					"data-[side=right]:md:w-[calc(100%-3.5rem)] data-[side=right]:lg:w-[max(75%,calc(100%-(--spacing(86))))] data-[side=right]:md:max-w-274",
+					"@container/record-sheet overflow-y-auto data-[side=right]:md:w-[calc(100%-3.5rem)] data-[side=right]:lg:w-[max(75%,calc(100%-(--spacing(86))))] data-[side=right]:md:max-w-274",
 			},
 		},
 		defaultVariants: {
@@ -138,7 +138,10 @@ function SheetFooter({ className, ...props }: React.ComponentProps<"div">) {
 	return (
 		<div
 			data-slot="sheet-footer"
-			className={cn("mt-auto flex flex-col gap-2 border-t bg-sidebar px-6 py-3", className)}
+			className={cn(
+				"mt-auto flex flex-col gap-2 border-t bg-sidebar px-6 py-3",
+				className,
+			)}
 			{...props}
 		/>
 	);

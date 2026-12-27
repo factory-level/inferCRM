@@ -19,6 +19,7 @@ import {
 import { useCrmCache } from "@/lib/trpc/cache";
 import { useTRPC } from "@/lib/trpc/client";
 import { useAgentEnabled } from "@/lib/use-agent-enabled";
+import { useIntegratedWorkspace } from "@/lib/workspace-mode";
 
 function companies(count: number): string {
 	return formatCount(count, "company", "companies");
@@ -33,6 +34,7 @@ export function CompaniesBulkActions({
 	onDone: () => void;
 	archived: boolean;
 }) {
+	const integrated = useIntegratedWorkspace();
 	const trpc = useTRPC();
 	const cache = useCrmCache();
 	const users = useQuery(trpc.users.list.queryOptions());
@@ -113,15 +115,20 @@ export function CompaniesBulkActions({
 							Restore
 						</DropdownMenuItem>
 					</DropdownMenuGroup>
-					<DropdownMenuSeparator />
-					<DropdownMenuGroup>
-						<DropdownMenuItem
-							variant="destructive"
-							onSelect={() => setConfirming(true)}
-						>
-							Delete forever
-						</DropdownMenuItem>
-					</DropdownMenuGroup>
+					{!integrated ? (
+						<>
+							{" "}
+							<DropdownMenuSeparator />
+							<DropdownMenuGroup>
+								<DropdownMenuItem
+									variant="destructive"
+									onSelect={() => setConfirming(true)}
+								>
+									Delete forever
+								</DropdownMenuItem>
+							</DropdownMenuGroup>
+						</>
+					) : null}
 				</BulkActionsMenu>
 
 				<BulkDeleteDialog
@@ -145,7 +152,7 @@ export function CompaniesBulkActions({
 				unassignedLabel="Nobody"
 				onSelect={(ownerId) => assignOwner.mutate({ ids, ownerId })}
 			/>
-			{agentOn ? (
+			{agentOn && !integrated ? (
 				<>
 					<DropdownMenuGroup>
 						<DropdownMenuItem onSelect={() => enrich.mutate({ ids })}>

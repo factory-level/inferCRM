@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+<title>OS</title>
+ <defs>
+   <linearGradient id="tile" x1=".4" x2=".65" y2="1">
+     <stop stop-color="#AC92FF"/><stop offset="1" stop-color="#5143D7"/>
+   </linearGradient>
+ </defs>
+ <rect x="1" y="1" width="62" height="62" rx="17" fill="url(#tile)"/>
+ <path d="M2 30V18Q2 2 18 2h28q16 0 16 16v15Q28 19 2 30Z" fill="#FFF" opacity=".08"/>
+ <path d="m11 39 19 10q2 1 4 0l19-10 2 1q2 2-1 4L34 55q-2 1-4 0L10 44q-3-2-1-4Z" fill="#CABDFF"/>
+ <path d="m11 29 19 10q2 1 4 0l19-10 2 1q2 2-1 4L34 45q-2 1-4 0L10 34q-3-2-1-4Z" fill="#E4DBFF"/>
+ <path d="M30 9q2-1 4 0l20 11q4 2 0 4L34 35q-2 1-4 0L10 24q-4-2 0-4Z" fill="#FFF"/>
+ <path d="m32 14 2.5 5.5 7 2.5-7 2.5L32 30l-2.5-5.5-7-2.5 7-2.5Z" fill="#8069EB"/>
+</svg>

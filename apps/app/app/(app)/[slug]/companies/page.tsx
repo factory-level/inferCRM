@@ -1,3 +1,4 @@
+import { env } from "@crm/auth/env";
 import {
 	PageShell,
 	PageShellActions,
@@ -39,9 +40,11 @@ export default function CompaniesPage({
 					</PageShellDescription>
 				</PageShellHeading>
 				<PageShellActions>
-					<Suspense fallback={<ImportCompaniesLinkFallback />}>
-						<ImportCompaniesLink params={params} />
-					</Suspense>
+					{!env.inferops ? (
+						<Suspense fallback={<ImportCompaniesLinkFallback />}>
+							<ImportCompaniesLink params={params} />
+						</Suspense>
+					) : null}
 					<CreateCompanySheet />
 				</PageShellActions>
 			</PageShellHeader>
