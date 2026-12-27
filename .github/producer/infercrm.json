@@ -13,7 +13,7 @@
 		}
 	},
 	"migrations": {
-		"setDigest": "sha256:c513f5a07bba1cee6d9c0de254298d1571f80f7ce3926312d63d764fa5f2bfcd",
+		"setDigest": "sha256:8640383f1fd714e39f4f6d54e1ded3c2817c9836b7c602fc87da1a9c7c473c26",
 		"mode": "expand",
 		"previousReadersCompatible": true,
 		"order": [
@@ -284,6 +284,14 @@
 			{
 				"id": "20261221120000_rest_idempotency",
 				"digest": "sha256:ecc8a34a81f237cd016d152a08f4d22a1ce586ce6c0d184226cce0a4ba06a34a"
+			},
+			{
+				"id": "20261226040000_primary_contact_outbox",
+				"digest": "sha256:ba724a9fc1f8716e7ed8c4c8044a03d70d259d0e46389a387f7b69a8ce9bf690"
+			},
+			{
+				"id": "20261226180000_preserve_unpaired_primary_contacts",
+				"digest": "sha256:1954da572a83030ac9e612b0b5f8bbbc4ac4fb4e990b691a31b79b146b074c14"
 			}
 		],
 		"after": []

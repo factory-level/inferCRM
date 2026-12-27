@@ -7,9 +7,15 @@ import {
 	type InferopsCrmDecisions,
 	inferopsCrmPermissions,
 } from "@crm/auth/inferops-permissions";
+import { primaryReadScope } from "@crm/validation/inferops-delegation";
+import { ForbiddenException } from "@nestjs/common";
 import type { TRPCError } from "@trpc/server";
 import type { MiddlewareOptions } from "nestjs-trpc";
 import { hasInferopsAuthority } from "../src/auth/inferops-authority";
+import {
+	primaryCompanyScope,
+	primaryContactScope,
+} from "../src/crm/primary-read";
 import type {
 	AuthedTrpcContext,
 	BaseTrpcContext,
@@ -170,5 +176,77 @@ describe("a request made with an InferOps delegation (ADR 0052 D3)", () => {
 			expect(error?.code).toBe(status);
 			expect(reached).toBeNull();
 		}
+	});
+});
+
+describe("delegated primary relationships", () => {
+	const target = {
+		crmConnectionId: delegation().connectionId,
+		instanceId: "primary-instance",
+		generation: 1,
+		companyId: "company",
+	};
+	const company = {
+		...target,
+		resource: "company",
+		contactRead: false,
+	} as const;
+	const contact = {
+		...target,
+		resource: "contact",
+		contactId: "person",
+		relationshipRevision: 2,
+	} as const;
+	const caller = { session: null, user: person };
+	const companyCaller = {
+		...caller,
+		delegation: delegation({ primaryRead: company }),
+	};
+	const contactCaller = {
+		...caller,
+		delegation: delegation({ primaryRead: contact }),
+	};
+
+	it("requires an exact resource and identifier, even for an authenticated member", () => {
+		expect(primaryCompanyScope(companyCaller, "company")).toEqual(company);
+		expect(primaryContactScope(contactCaller, "person")).toEqual(contact);
+		for (const ctx of [
+			caller,
+			{ ...caller, delegation: delegation() },
+			contactCaller,
+		]) {
+			expect(() => primaryCompanyScope(ctx, "company")).toThrow(
+				ForbiddenException,
+			);
+		}
+		for (const ctx of [
+			caller,
+			{ ...caller, delegation: delegation() },
+			companyCaller,
+		]) {
+			expect(() => primaryContactScope(ctx, "person")).toThrow(
+				ForbiddenException,
+			);
+		}
+		expect(() => primaryCompanyScope(companyCaller, "other")).toThrow(
+			ForbiddenException,
+		);
+		expect(() => primaryContactScope(contactCaller, "other")).toThrow(
+			ForbiddenException,
+		);
+	});
+
+	it("rejects mixed, incomplete or invalid relationship grants", () => {
+		expect(primaryReadScope.parse(company)).toEqual(company);
+		expect(primaryReadScope.parse(contact)).toEqual(contact);
+		for (const grant of [
+			{ ...company, contactId: "person" },
+			{ ...contact, contactRead: true },
+			{ ...contact, relationshipRevision: undefined },
+			{ ...contact, relationshipRevision: -1 },
+			{ ...company, generation: 0 },
+			{ ...company, companyId: "" },
+		])
+			expect(primaryReadScope.safeParse(grant).success).toBe(false);
 	});
 });

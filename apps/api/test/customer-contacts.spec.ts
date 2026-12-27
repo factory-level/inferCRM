@@ -9,11 +9,13 @@ import {
 	BadRequestException,
 	ConflictException,
 	NotFoundException,
+	PreconditionFailedException,
 } from "@nestjs/common";
 import { AgentQueueService } from "../src/agent/agent-queue.service";
 import { companyListInput } from "../src/companies/companies.contracts";
 import { CompaniesService } from "../src/companies/companies.service";
 import { CustomerContactsService } from "../src/companies/customer-contacts.service";
+import { ContactsService } from "../src/contacts/contacts.service";
 import { FieldsService } from "../src/fields/fields.service";
 
 const suffix = process.env.TEST_RUN_ID ?? "customer-contacts-spec";
@@ -29,6 +31,15 @@ const unused = {} as never;
 const companies = new CompaniesService(
 	db,
 	unused,
+	unused,
+	unused,
+	unused,
+	unused,
+	unused,
+);
+
+const contacts = new ContactsService(
+	db,
 	unused,
 	unused,
 	unused,
@@ -206,6 +217,67 @@ describe("customer contacts", () => {
 			select: { primaryContactId: true },
 		});
 		expect(company?.primaryContactId).toBe(manager);
+	});
+
+	it("withholds a linked primary contact employed elsewhere", async () => {
+		const { id: person } = await db.contact.create({
+			data: { firstName: "Lee", companyId: managementCo },
+		});
+		const customer = landlords[1] as string;
+		await service.link({ companyId: customer, contactId: person });
+		await companies.setPrimaryContact(customer, person);
+		const { relationshipRevision } = await companies.primaryRelationship(
+			customer,
+			true,
+		);
+		await expect(
+			contacts.primaryRelationship(person, customer, relationshipRevision),
+		).rejects.toBeInstanceOf(NotFoundException);
+		await companies.setPrimaryContact(customer, null);
+		await service.unlink({ companyId: customer, contactId: person });
+	});
+
+	it("checks the expected relationship revision before changes and repeated assignments", async () => {
+		const { id: person } = await db.contact.create({
+			data: { firstName: "Lee", companyId: managementCo },
+		});
+		await companies.setPrimaryContact(managementCo, person, 0);
+		const assigned = await companies.primaryRelationship(managementCo, true);
+		expect(assigned).toMatchObject({
+			relationshipRevision: 1,
+			primaryContactId: person,
+			withheld: [],
+		});
+		const hidden = await companies.primaryRelationship(managementCo, false);
+		expect(hidden).not.toHaveProperty("primaryContactId");
+		expect(hidden.withheld).toEqual(["primaryContactId"]);
+		expect(
+			await contacts.primaryRelationship(person, managementCo, 1),
+		).toMatchObject({
+			id: person,
+			companyId: managementCo,
+			relationshipRevision: 1,
+			companyRevision: assigned.revision,
+		});
+		for (const target of [null, person]) {
+			await expect(
+				companies.setPrimaryContact(managementCo, target, 0),
+			).rejects.toBeInstanceOf(PreconditionFailedException);
+		}
+		await companies.setPrimaryContact(managementCo, person, 1);
+		expect(await companies.primaryRelationship(managementCo, true)).toEqual(
+			assigned,
+		);
+		await companies.setPrimaryContact(managementCo, null, 1);
+		expect(
+			await companies.primaryRelationship(managementCo, true),
+		).toMatchObject({
+			relationshipRevision: 2,
+			primaryContactId: null,
+		});
+		await expect(
+			contacts.primaryRelationship(person, managementCo, 1),
+		).rejects.toBeInstanceOf(NotFoundException);
 	});
 
 	it("refuses a primary contact who neither works there nor is linked", async () => {

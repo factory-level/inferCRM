@@ -93,7 +93,7 @@ export class WorkspaceService {
 			sessionId
 				? this.db.apikey.findFirst({
 						where: { id: sessionId, referenceId: userId },
-						select: { expiresAt: true },
+						select: { id: true, expiresAt: true },
 					})
 				: null,
 		]);
@@ -109,7 +109,27 @@ export class WorkspaceService {
 			: [];
 		const managedIds = new Set(managed.map((a) => a.userId));
 		const own = members.find((m) => m.userId === userId);
+		const binding =
+			key &&
+			env.inferopsPairing &&
+			callerUser?.email === "inferops@service.localhost"
+				? await this.db.primaryWebhookBinding.findFirst({
+						where: {
+							id: 1,
+							enabled: true,
+							connectionId: env.inferopsPairing.connectionId,
+							tenantId: this.tenantId ?? "",
+							spaceId: env.inferops?.spaceId ?? "",
+							environmentId: this.environmentId ?? "",
+						},
+						select: { connectionId: true, instanceId: true, generation: true },
+					})
+				: null;
 		return {
+			...(binding &&
+				key && {
+					primaryBinding: { ...binding, keyId: key.id, version: 1 as const },
+				}),
 			tenantId: this.tenantId,
 			spaceId: env.inferops?.spaceId ?? null,
 			environmentId: this.environmentId,

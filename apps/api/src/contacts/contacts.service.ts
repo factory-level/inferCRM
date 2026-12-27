@@ -154,6 +154,40 @@ export class ContactsService {
 		};
 	}
 
+	async primaryRelationship(
+		id: string,
+		companyId: string,
+		relationshipRevision: number,
+	) {
+		const [row] = await this.db.$queryRaw<
+			Array<{
+				id: string;
+				firstName: string;
+				lastName: string | null;
+				companyId: string;
+				relationshipRevision: number;
+				companyUpdatedAt: Date;
+				updatedAt: Date;
+			}>
+		>`
+			SELECT c.id, c."firstName", c."lastName", c."companyId", c."updatedAt",
+				co."updatedAt" AS "companyUpdatedAt", co."primaryContactRevision" AS "relationshipRevision"
+			FROM "contact" c
+			JOIN "company" co ON co.id = c."companyId" AND co."primaryContactId" = c.id
+			JOIN "companyContact" link ON link."companyId" = co.id AND link."contactId" = c.id
+			WHERE co.id = ${companyId} AND c.id = ${id} AND link."isPrimary"
+				AND c."archivedAt" IS NULL AND co."archivedAt" IS NULL
+				AND co."primaryContactRevision" = ${relationshipRevision}
+		`;
+		if (!row) throw new NotFoundException("No verified primary contact.");
+		const { updatedAt, companyUpdatedAt, ...contact } = row;
+		return {
+			...contact,
+			companyRevision: revisionOf(companyUpdatedAt),
+			revision: revisionOf(updatedAt),
+		};
+	}
+
 	async byId(id: string) {
 		const contact = await this.db.contact.findUnique({
 			where: { id },

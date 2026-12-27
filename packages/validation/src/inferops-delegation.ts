@@ -10,6 +10,27 @@ export const INFEROPS_DELEGATION_HEADERS = {
 	signature: "x-infercrm-signature",
 } as const;
 
+const reference = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
+const pairedCompany = z.strictObject({
+	crmConnectionId: z.uuid(),
+	instanceId: reference,
+	generation: z.int().positive(),
+	companyId: reference,
+});
+
+export const primaryReadScope = z.discriminatedUnion("resource", [
+	pairedCompany.extend({
+		resource: z.literal("company"),
+		contactRead: z.boolean(),
+	}),
+	pairedCompany.extend({
+		resource: z.literal("contact"),
+		contactId: reference,
+		relationshipRevision: z.int().nonnegative(),
+	}),
+]);
+export type PrimaryReadScope = z.infer<typeof primaryReadScope>;
+
 export const inferopsDelegationIntrospection = z.discriminatedUnion("active", [
 	z.object({ active: z.literal(false) }),
 	z.object({
@@ -23,6 +44,7 @@ export const inferopsDelegationIntrospection = z.discriminatedUnion("active", [
 		writes: z.array(z.string()),
 		expiresAt: z.iso.datetime({ offset: true }),
 		role: z.string(),
+		primaryRead: primaryReadScope.optional(),
 		decisions: z.array(
 			z.object({ permission: z.string(), allowed: z.boolean() }),
 		),

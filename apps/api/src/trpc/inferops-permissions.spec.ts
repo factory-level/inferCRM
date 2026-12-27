@@ -20,6 +20,8 @@ describe("central CRM operation grants", () => {
 		(role) => {
 			for (const path of [
 				"companies.list",
+				"companies.primaryRelationship",
+				"contacts.primaryRelationship",
 				"contacts.byId",
 				"deals.byId",
 				"search.quick",
@@ -41,6 +43,8 @@ describe("central CRM operation grants", () => {
 		])
 			for (const path of [
 				"companies.list",
+				"companies.primaryRelationship",
+				"contacts.primaryRelationship",
 				"contacts.byId",
 				"deals.byId",
 				"search.quick",

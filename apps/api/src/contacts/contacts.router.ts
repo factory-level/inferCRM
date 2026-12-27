@@ -8,6 +8,7 @@ import {
 	UseMiddlewares,
 } from "nestjs-trpc";
 import type { z } from "zod";
+import { primaryContactScope } from "../crm/primary-read";
 import type { AuthedTrpcContext } from "../trpc/context.types";
 import { AuthMiddleware } from "../trpc/middlewares/auth.middleware";
 import { restMeta } from "../trpc/openapi";
@@ -28,6 +29,7 @@ import {
 	contactListInput,
 	contactListOutput,
 	contactNameOutput,
+	contactPrimaryRelationshipOutput,
 	contactUpdateArgs,
 	decideFactOutput,
 	factDecisionInput,
@@ -61,6 +63,23 @@ export class ContactsRouter {
 	})
 	async byId(@Input("id") id: string) {
 		return this.contacts.byId(id);
+	}
+
+	@Query({
+		input: contactIdInput,
+		output: contactPrimaryRelationshipOutput,
+		meta: restMeta("GET", "/contacts/{id}/primary-relationship", ["Contacts"]),
+	})
+	async primaryRelationship(
+		@Ctx() ctx: AuthedTrpcContext,
+		@Input("id") id: string,
+	) {
+		const scope = primaryContactScope(ctx, id);
+		return this.contacts.primaryRelationship(
+			id,
+			scope.companyId,
+			scope.relationshipRevision,
+		);
 	}
 
 	@Mutation({

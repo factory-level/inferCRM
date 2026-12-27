@@ -83,6 +83,15 @@ export const companyUpdateArgs = z.object({
 
 export const companyIdInput = z.object({ id: z.string() });
 
+export const companyPrimaryRelationshipOutput = z.strictObject({
+	id: z.string(),
+	name: z.string(),
+	revision: z.iso.datetime(),
+	relationshipRevision: z.int().nonnegative(),
+	primaryContactId: z.string().nullable().optional(),
+	withheld: z.array(z.literal("primaryContactId")),
+});
+
 export const setPrimaryContactInput = z.object({
 	companyId: z.string(),
 	contactId: z.string().nullable(),
@@ -201,6 +210,7 @@ const companyDetailPrimaryContactOutput = z.object({
 export const companyDetailOutput = z.object({
 	id: z.string(),
 	revision: z.string(),
+	primaryContactRevision: z.int().nonnegative(),
 	name: z.string(),
 	domain: z.string().nullable(),
 	website: z.string().nullable(),

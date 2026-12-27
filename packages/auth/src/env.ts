@@ -102,6 +102,7 @@ const inferopsPairing = (() => {
 })();
 
 export const env = {
+	environmentId: optional("INFERLAB_ENVIRONMENT_ID"),
 	inferops,
 	inferopsPairing,
 	cookiePrefix: optional("CRM_AUTH_COOKIE_PREFIX") ?? "crm",

@@ -59,6 +59,16 @@ export const contactUpdateArgs = z.object({
 
 export const contactIdInput = z.object({ id: z.string() });
 
+export const contactPrimaryRelationshipOutput = z.strictObject({
+	id: z.string(),
+	firstName: z.string(),
+	lastName: z.string().nullable(),
+	companyId: z.string(),
+	relationshipRevision: z.int().nonnegative(),
+	companyRevision: z.iso.datetime(),
+	revision: z.iso.datetime(),
+});
+
 export const contactBulkInput = bulkIdsInput;
 
 export const contactBulkOwnerInput = bulkIdsInput.extend({

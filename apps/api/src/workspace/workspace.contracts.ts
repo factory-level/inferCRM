@@ -67,6 +67,15 @@ export const memberListOutput = z.object({
  * `member`, and the key must expire. Identity only: the CRM never authorizes a call by these ids.
  */
 export const instanceIdentityOutput = z.object({
+	primaryBinding: z
+		.object({
+			keyId: z.string().min(1),
+			connectionId: z.uuid(),
+			instanceId: z.string(),
+			generation: z.int().positive(),
+			version: z.literal(1),
+		})
+		.optional(),
 	spaceId: z.string().nullable(),
 	/** `INFERLAB_TENANT_ID`, or null when the instance wasn't given one. */
 	tenantId: z.string().nullable(),

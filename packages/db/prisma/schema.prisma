@@ -334,6 +334,19 @@ enum WebhookDeliveryStatus {
   FAILED
 }
 
+model PrimaryWebhookBinding {
+  id            Int     @id @default(1)
+  connectionId  String  @db.Uuid
+  instanceId    String
+  tenantId      String
+  spaceId       String
+  environmentId String
+  generation    Int
+  enabled       Boolean @default(false)
+
+  @@map("primaryWebhookBinding")
+}
+
 model WebhookDelivery {
   id             String                @id
   event          String
@@ -489,6 +502,7 @@ model Company {
   ownerId          String?
   owner            User?    @relation("CompanyOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   primaryContactId String?  @unique
+  primaryContactRevision Int @default(0)
   primaryContact   Contact? @relation("PrimaryContact", fields: [primaryContactId], references: [id], onDelete: SetNull)
 
   enrichmentStatus EnrichmentStatus   @default(PENDING)
